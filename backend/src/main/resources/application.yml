@@ -17,3 +17,6 @@ spring:
     properties:
       hibernate:
         format_sql: true
+jwt:
+  secret: devtec-stages-super-secret-key-2026-fsegs-sfax-minimum-32-chars
+  expiration-ms: 86400000
