@@ -1,0 +1,17 @@
+# Backend (Maven / STS / Eclipse)
+backend/target/
+backend/.classpath
+backend/.project
+backend/.settings/
+backend/.mvn/
+*.log
+
+# Frontend (Node / Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
