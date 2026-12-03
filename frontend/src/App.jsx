@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import LoginPage from "./pages/LoginPage";
 import AdminDashboard from "./pages/AdminDashboard";
+import MentorDashboard from "./pages/MentorDashboard";
 
 function PlaceholderPage({ title }) {
   const { user, logout } = useAuth();
@@ -42,7 +43,7 @@ export default function App() {
             path="/mentor"
             element={
               <ProtectedRoute allowedRoles={["MENTOR"]}>
-                <PlaceholderPage title="Espace Mentor" />
+                <MentorDashboard />
               </ProtectedRoute>
             }
           />
