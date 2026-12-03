@@ -1,26 +1,18 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { AuthProvider, useAuth } from "./context/AuthContext";
+import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
+import PublicOffersPage from "./pages/PublicOffersPage";
 import LoginPage from "./pages/LoginPage";
 import AdminDashboard from "./pages/AdminDashboard";
-import MentorDashboard from "./pages/MentorDashboard";
-
-function PlaceholderPage({ title }) {
-  const { user, logout } = useAuth();
-  return (
-    <div style={{ padding: 32 }}>
-      <h2>{title} ({user?.login})</h2>
-      <p>Dashboard à venir dans le prochain milestone.</p>
-      <button onClick={logout}>Déconnexion</button>
-    </div>
-  );
-}
+import RhDashboard from "./pages/RhDashboard";
+import MentorDashboard from "./pages/MentorDashboard";  
 
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/" element={<PublicOffersPage />} />
           <Route path="/login" element={<LoginPage />} />
 
           <Route
@@ -35,7 +27,7 @@ export default function App() {
             path="/rh"
             element={
               <ProtectedRoute allowedRoles={["RH"]}>
-                <PlaceholderPage title="Espace Agent RH" />
+                <RhDashboard />
               </ProtectedRoute>
             }
           />
@@ -48,7 +40,7 @@ export default function App() {
             }
           />
 
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>
