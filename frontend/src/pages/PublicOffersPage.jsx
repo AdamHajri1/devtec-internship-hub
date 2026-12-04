@@ -59,6 +59,7 @@ export default function PublicOffersPage() {
     setAppForm(INITIAL_APP_FORM);
     setSubmitMessage("");
     setSubmitError("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleFormChange = (e) => {
@@ -104,168 +105,191 @@ export default function PublicOffersPage() {
   };
 
   return (
-    <div style={{ maxWidth: 960, margin: "32px auto", padding: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-        <div>
-          <h2 style={{ margin: 0 }}>DevTec — Offres de Stages</h2>
-          <p style={{ margin: "4px 0 0", color: "#555" }}>
-            Consultez nos projets de stage ouverts aux candidatures.
-          </p>
-        </div>
-        <Link
-          to="/login"
-          style={{ padding: "8px 14px", border: "1px solid #333", borderRadius: 6, textDecoration: "none", color: "#333" }}
-        >
-          Espace Personnel (Connexion)
-        </Link>
-      </div>
-
-      {loading && <p>Chargement des offres...</p>}
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-      {submitMessage && (
-        <p style={{ padding: 12, background: "#d4edda", color: "#155724", borderRadius: 6 }}>
-          {submitMessage}
-        </p>
-      )}
-
-      {selectedProjet && (
-        <div style={{ marginBottom: 28, padding: 20, border: "2px solid #333", borderRadius: 8, background: "#fafafa" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <h3 style={{ margin: 0 }}>Postuler : {selectedProjet.titre}</h3>
-            <button type="button" onClick={() => setSelectedProjet(null)} style={{ cursor: "pointer" }}>
-              Fermer
-            </button>
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="topbar-inner">
+          <div className="topbar-brand">
+            <h1 className="topbar-title">DevTec — Portail des Stages</h1>
+            <p className="topbar-subtitle">
+              Découvrez nos sujets PFE & stages ouverts aux candidatures.
+            </p>
           </div>
+          <div className="topbar-actions">
+            <Link to="/login" className="btn btn-primary">
+              Espace Personnel
+            </Link>
+          </div>
+        </div>
+      </header>
 
-          {submitError && <p style={{ color: "crimson" }}>{submitError}</p>}
+      <main className="page-container page-container-narrow stack-lg">
+        {loading && <div className="empty-state">Chargement des offres...</div>}
+        {error && <div className="alert alert-error">{error}</div>}
+        {submitMessage && <div className="alert alert-success">{submitMessage}</div>}
 
-          <form
-            onSubmit={handleSubmitApplication}
-            style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 10 }}
-          >
-            <input
-              name="nomCandidate"
-              placeholder="Nom"
-              value={appForm.nomCandidate}
-              onChange={handleFormChange}
-              required
-              style={{ padding: 8 }}
-            />
-            <input
-              name="prenom"
-              placeholder="Prénom"
-              value={appForm.prenom}
-              onChange={handleFormChange}
-              required
-              style={{ padding: 8 }}
-            />
-            <input
-              name="email"
-              type="email"
-              placeholder="Email"
-              value={appForm.email}
-              onChange={handleFormChange}
-              required
-              style={{ padding: 8 }}
-            />
-            <input
-              name="telephone"
-              placeholder="Téléphone"
-              value={appForm.telephone}
-              onChange={handleFormChange}
-              style={{ padding: 8 }}
-            />
-            <input
-              name="adresse"
-              placeholder="Adresse"
-              value={appForm.adresse}
-              onChange={handleFormChange}
-              style={{ padding: 8 }}
-            />
-            <select
-              name="niveauId"
-              value={appForm.niveauId}
-              onChange={handleFormChange}
-              required
-              style={{ padding: 8 }}
-            >
-              <option value="">-- Niveau d&apos;études --</option>
-              {niveaux.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.niveau}
-                </option>
-              ))}
-            </select>
+        {selectedProjet && (
+          <section className="card card-highlight">
+            <div className="section-header">
+              <h2 className="section-title">Postuler : {selectedProjet.titre}</h2>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setSelectedProjet(null)}
+              >
+                Fermer
+              </button>
+            </div>
 
-            <div style={{ gridColumn: "1 / -1", marginTop: 6 }}>
-              <strong>Vos compétences :</strong>
-              <div style={{ display: "flex", gap: 14, marginTop: 6, flexWrap: "wrap" }}>
-                {competences.map((c) => (
-                  <label key={c.id} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                    <input
-                      type="checkbox"
-                      checked={appForm.competenceIds.includes(c.id)}
-                      onChange={() => handleToggleCompetence(c.id)}
-                    />
+            {submitError && <div className="alert alert-error">{submitError}</div>}
+
+            <form onSubmit={handleSubmitApplication} className="form-grid-2">
+              <label className="field">
+                Nom
+                <input
+                  className="input"
+                  name="nomCandidate"
+                  placeholder="Ex: Ben Ali"
+                  value={appForm.nomCandidate}
+                  onChange={handleFormChange}
+                  required
+                />
+              </label>
+
+              <label className="field">
+                Prénom
+                <input
+                  className="input"
+                  name="prenom"
+                  placeholder="Ex: Youssef"
+                  value={appForm.prenom}
+                  onChange={handleFormChange}
+                  required
+                />
+              </label>
+
+              <label className="field">
+                Email
+                <input
+                  className="input"
+                  name="email"
+                  type="email"
+                  placeholder="prenom.nom@etudiant.tn"
+                  value={appForm.email}
+                  onChange={handleFormChange}
+                  required
+                />
+              </label>
+
+              <label className="field">
+                Téléphone
+                <input
+                  className="input"
+                  name="telephone"
+                  placeholder="Ex: 22 111 222"
+                  value={appForm.telephone}
+                  onChange={handleFormChange}
+                />
+              </label>
+
+              <label className="field">
+                Adresse
+                <input
+                  className="input"
+                  name="adresse"
+                  placeholder="Ex: Sfax"
+                  value={appForm.adresse}
+                  onChange={handleFormChange}
+                />
+              </label>
+
+              <label className="field">
+                Niveau d&apos;études
+                <select
+                  className="select"
+                  name="niveauId"
+                  value={appForm.niveauId}
+                  onChange={handleFormChange}
+                  required
+                >
+                  <option value="">-- Sélectionner --</option>
+                  {niveaux.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.niveau}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="form-full">
+                <span className="field">Vos compétences</span>
+                <div className="checkbox-group">
+                  {competences.map((c) => (
+                    <label key={c.id} className="checkbox-pill">
+                      <input
+                        type="checkbox"
+                        checked={appForm.competenceIds.includes(c.id)}
+                        onChange={() => handleToggleCompetence(c.id)}
+                      />
+                      {c.libelle}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="form-full">
+                <button type="submit" disabled={submitting} className="btn btn-primary">
+                  {submitting ? "Envoi en cours..." : "Envoyer ma candidature"}
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        {!loading && !error && projets.length === 0 && (
+          <div className="empty-state">Aucune offre de stage ouverte pour le moment.</div>
+        )}
+
+        <div className="stack">
+          {projets.map((p) => (
+            <article key={p.id} className="card">
+              <div className="section-header">
+                <h2 className="section-title">{p.titre}</h2>
+                <span className="badge badge-info">
+                  Date limite : {p.dateLimiteCandidature}
+                </span>
+              </div>
+
+              <p className="muted" style={{ margin: "0 0 10px" }}>
+                Encadré par <strong>{p.mentorNom}</strong> &bull; Du{" "}
+                <strong>{p.dateDebut}</strong> au <strong>{p.dateFin}</strong>
+              </p>
+
+              <p style={{ margin: "0 0 14px" }}>{p.objectifs}</p>
+
+              <div className="chip-list" style={{ marginBottom: 14 }}>
+                {p.niveaux.map((n) => (
+                  <span key={n.id} className="badge badge-warning">
+                    {n.niveau}
+                  </span>
+                ))}
+                {p.competences.map((c) => (
+                  <span key={c.competenceId} className="chip">
                     {c.libelle}
-                  </label>
+                  </span>
                 ))}
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              style={{ gridColumn: "1 / -1", padding: 10, cursor: "pointer", marginTop: 6 }}
-            >
-              {submitting ? "Envoi en cours..." : "Envoyer ma candidature"}
-            </button>
-          </form>
+              <button
+                type="button"
+                onClick={() => handleOpenApply(p)}
+                className="btn btn-primary"
+              >
+                Postuler à cette offre
+              </button>
+            </article>
+          ))}
         </div>
-      )}
-
-      {!loading && !error && projets.length === 0 && (
-        <p>Aucune offre de stage ouverte pour le moment.</p>
-      )}
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        {projets.map((p) => (
-          <div key={p.id} style={{ border: "1px solid #ccc", borderRadius: 8, padding: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h3 style={{ margin: 0 }}>{p.titre}</h3>
-              <span style={{ fontSize: 13, color: "#555" }}>
-                Date limite : <strong>{p.dateLimiteCandidature}</strong>
-              </span>
-            </div>
-
-            <p style={{ margin: "6px 0", fontSize: 14, color: "#555" }}>
-              Encadré par <strong>{p.mentorNom}</strong> | Du <strong>{p.dateDebut}</strong> au <strong>{p.dateFin}</strong>
-            </p>
-
-            <p style={{ margin: "10px 0" }}>{p.objectifs}</p>
-
-            <p style={{ margin: "6px 0", fontSize: 14 }}>
-              <strong>Niveaux acceptés :</strong>{" "}
-              {p.niveaux.length > 0 ? p.niveaux.map((n) => n.niveau).join(", ") : "Tous niveaux"}
-            </p>
-
-            <p style={{ margin: "6px 0", fontSize: 14 }}>
-              <strong>Compétences recherchées :</strong>{" "}
-              {p.competences.length > 0
-                ? p.competences.map((c) => c.libelle).join(", ")
-                : "Non spécifiées"}
-            </p>
-
-            <button
-              type="button"
-              onClick={() => handleOpenApply(p)}
-              style={{ marginTop: 10, padding: "8px 16px", cursor: "pointer" }}
-            >
-              Postuler à cette offre
-            </button>
-          </div>
-        ))}
-      </div>
+      </main>
     </div>
   );
 }

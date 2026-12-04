@@ -15,6 +15,12 @@ const INITIAL_FORM = {
   specialite: "",
 };
 
+const ROLE_BADGE = {
+  ADMIN: "badge-danger",
+  RH: "badge-info",
+  MENTOR: "badge-warning",
+};
+
 export default function AdminDashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -73,6 +79,7 @@ export default function AdminDashboard() {
 
   const handleToggle = async (id) => {
     setError("");
+    setMessage("");
     try {
       await api.patch(`/admin/comptes/${id}/toggle`);
       fetchComptes();
@@ -87,89 +94,209 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div style={{ maxWidth: 960, margin: "32px auto", padding: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-        <h2>Espace Admin — Gestion des Comptes ({user?.login})</h2>
-        <button onClick={handleLogout} style={{ padding: "8px 14px", cursor: "pointer" }}>
-          Déconnexion
-        </button>
-      </div>
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="topbar-inner">
+          <div className="topbar-brand">
+            <h1 className="topbar-title">Espace Admin — Gestion des Comptes</h1>
+            <p className="topbar-subtitle">
+              Créez et gérez les accès Agents RH et Mentors.
+            </p>
+          </div>
+          <div className="topbar-actions">
+            <span className="user-pill">{user?.login}</span>
+            <button onClick={handleLogout} className="btn btn-sm">
+              Déconnexion
+            </button>
+          </div>
+        </div>
+      </header>
 
-      {message && <p style={{ color: "green" }}>{message}</p>}
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      <main className="page-container stack-lg">
+        {message && <div className="alert alert-success">{message}</div>}
+        {error && <div className="alert alert-error">{error}</div>}
 
-      <h3>Créer un compte (RH / Mentor)</h3>
-      <form
-        onSubmit={handleCreate}
-        style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 32 }}
-      >
-        <input name="login" placeholder="Login" value={form.login} onChange={handleChange} required style={{ padding: 8 }} />
-        <input name="mdp" type="password" placeholder="Mot de passe" value={form.mdp} onChange={handleChange} required style={{ padding: 8 }} />
-        <select name="role" value={form.role} onChange={handleChange} style={{ padding: 8 }}>
-          <option value="RH">RH</option>
-          <option value="MENTOR">MENTOR</option>
-        </select>
+        <section className="card">
+          <div className="section-header">
+            <h2 className="section-title">Créer un compte (RH / Mentor)</h2>
+          </div>
 
-        <input name="nom" placeholder="Nom" value={form.nom} onChange={handleChange} required style={{ padding: 8 }} />
-        <input name="prenom" placeholder="Prénom" value={form.prenom} onChange={handleChange} required style={{ padding: 8 }} />
-        <input name="email" type="email" placeholder="Email" value={form.email} onChange={handleChange} required style={{ padding: 8 }} />
+          <form onSubmit={handleCreate} className="form-grid-3">
+            <label className="field">
+              Login
+              <input
+                className="input"
+                name="login"
+                placeholder="Ex: mentor2"
+                value={form.login}
+                onChange={handleChange}
+                required
+              />
+            </label>
 
-        <input name="telephone" placeholder="Téléphone" value={form.telephone} onChange={handleChange} style={{ padding: 8 }} />
-        <input name="adresse" placeholder="Adresse" value={form.adresse} onChange={handleChange} style={{ padding: 8 }} />
+            <label className="field">
+              Mot de passe
+              <input
+                className="input"
+                name="mdp"
+                type="password"
+                placeholder="Mot de passe initial"
+                value={form.mdp}
+                onChange={handleChange}
+                required
+              />
+            </label>
 
-        {form.role === "MENTOR" && (
-          <input
-            name="specialite"
-            placeholder="Spécialité"
-            value={form.specialite}
-            onChange={handleChange}
-            required
-            style={{ padding: 8 }}
-          />
-        )}
+            <label className="field">
+              Rôle
+              <select className="select" name="role" value={form.role} onChange={handleChange}>
+                <option value="RH">RH</option>
+                <option value="MENTOR">MENTOR</option>
+              </select>
+            </label>
 
-        <button type="submit" style={{ gridColumn: "1 / -1", padding: 10, cursor: "pointer" }}>
-          Créer le compte
-        </button>
-      </form>
+            <label className="field">
+              Nom
+              <input
+                className="input"
+                name="nom"
+                placeholder="Nom"
+                value={form.nom}
+                onChange={handleChange}
+                required
+              />
+            </label>
 
-      <h3>Liste des comptes</h3>
-      <table border="1" cellPadding="8" style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Login</th>
-            <th>Rôle</th>
-            <th>Nom & Prénom</th>
-            <th>Email</th>
-            <th>Spécialité</th>
-            <th>Statut</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {comptes.map((c) => (
-            <tr key={c.id}>
-              <td>{c.id}</td>
-              <td>{c.login}</td>
-              <td>{c.role}</td>
-              <td>{c.nom ? `${c.nom}${c.prenom}` : "—"}</td>
-              <td>{c.email || "—"}</td>
-              <td>{c.specialite || "—"}</td>
-              <td>{c.actif ? "Actif" : "Désactivé"}</td>
-              <td>
-                {c.role !== "ADMIN" ? (
-                  <button onClick={() => handleToggle(c.id)} style={{ cursor: "pointer" }}>
-                    {c.actif ? "Désactiver" : "Activer"}
-                  </button>
-                ) : (
-                  "—"
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            <label className="field">
+              Prénom
+              <input
+                className="input"
+                name="prenom"
+                placeholder="Prénom"
+                value={form.prenom}
+                onChange={handleChange}
+                required
+              />
+            </label>
+
+            <label className="field">
+              Email
+              <input
+                className="input"
+                name="email"
+                type="email"
+                placeholder="prenom.nom@devtec.tn"
+                value={form.email}
+                onChange={handleChange}
+                required
+              />
+            </label>
+
+            <label className="field">
+              Téléphone
+              <input
+                className="input"
+                name="telephone"
+                placeholder="Téléphone"
+                value={form.telephone}
+                onChange={handleChange}
+              />
+            </label>
+
+            <label className="field">
+              Adresse
+              <input
+                className="input"
+                name="adresse"
+                placeholder="Adresse"
+                value={form.adresse}
+                onChange={handleChange}
+              />
+            </label>
+
+            {form.role === "MENTOR" && (
+              <label className="field">
+                Spécialité
+                <input
+                  className="input"
+                  name="specialite"
+                  placeholder="Ex: Développement Full-Stack"
+                  value={form.specialite}
+                  onChange={handleChange}
+                  required
+                />
+              </label>
+            )}
+
+            <div className="form-full">
+              <button type="submit" className="btn btn-primary">
+                Créer le compte
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section>
+          <div className="section-header">
+            <h2 className="section-title">Liste des comptes ({comptes.length})</h2>
+          </div>
+
+          {comptes.length === 0 ? (
+            <div className="empty-state">Aucun compte trouvé.</div>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Login</th>
+                    <th>Rôle</th>
+                    <th>Nom &amp; Prénom</th>
+                    <th>Email</th>
+                    <th>Spécialité</th>
+                    <th>Statut</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {comptes.map((c) => (
+                    <tr key={c.id}>
+                      <td>{c.id}</td>
+                      <td><strong>{c.login}</strong></td>
+                      <td>
+                        <span className={`badge ${ROLE_BADGE[c.role] || "badge-info"}`}>
+                          {c.role}
+                        </span>
+                      </td>
+                      <td>{c.nom ? `${c.nom} ${c.prenom || ""}`.trim() : "—"}</td>
+                      <td>{c.email || "—"}</td>
+                      <td>{c.specialite || "—"}</td>
+                      <td>
+                        <span className={`badge ${c.actif ? "badge-success" : "badge-danger"}`}>
+                          {c.actif ? "Actif" : "Désactivé"}
+                        </span>
+                      </td>
+                      <td>
+                        {c.role !== "ADMIN" ? (
+                          <button
+                            type="button"
+                            onClick={() => handleToggle(c.id)}
+                            className={`btn btn-sm ${c.actif ? "btn-danger" : "btn-primary"}`}
+                          >
+                            {c.actif ? "Désactiver" : "Activer"}
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </main>
     </div>
   );
 }

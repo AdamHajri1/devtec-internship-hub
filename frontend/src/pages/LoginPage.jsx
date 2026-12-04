@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export default function LoginPage() {
@@ -29,31 +29,53 @@ export default function LoginPage() {
   };
 
   return (
-    <div style={{ maxWidth: 400, margin: "80px auto", padding: 24, border: "1px solid #ddd", borderRadius: 8 }}>
-      <h2>DevTec — Connexion</h2>
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
+    <div className="auth-wrapper">
+      <div className="card auth-card">
+        <div style={{ marginBottom: 20 }}>
+          <h1 className="topbar-title">DevTec — Connexion</h1>
+          <p className="topbar-subtitle">
+            Accès réservé au personnel (Admin, Agent RH, Mentor).
+          </p>
+        </div>
 
-      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <input
-          type="text"
-          placeholder="Login"
-          value={login}
-          onChange={(e) => setLogin(e.target.value)}
-          required
-          style={{ padding: 8 }}
-        />
-        <input
-          type="password"
-          placeholder="Mot de passe"
-          value={mdp}
-          onChange={(e) => setMdp(e.target.value)}
-          required
-          style={{ padding: 8 }}
-        />
-        <button type="submit" disabled={loading} style={{ padding: 10, cursor: "pointer" }}>
-          {loading ? "Connexion..." : "Se connecter"}
-        </button>
-      </form>
+        {error && <div className="alert alert-error">{error}</div>}
+
+        <form onSubmit={handleSubmit} className="stack">
+          <label className="field">
+            Identifiant (Login)
+            <input
+              className="input"
+              type="text"
+              placeholder="Ex: rh1, mentor1, admin"
+              value={login}
+              onChange={(e) => setLogin(e.target.value)}
+              required
+            />
+          </label>
+
+          <label className="field">
+            Mot de passe
+            <input
+              className="input"
+              type="password"
+              placeholder="Votre mot de passe"
+              value={mdp}
+              onChange={(e) => setMdp(e.target.value)}
+              required
+            />
+          </label>
+
+          <button type="submit" disabled={loading} className="btn btn-primary" style={{ marginTop: 4 }}>
+            {loading ? "Connexion..." : "Se connecter"}
+          </button>
+        </form>
+
+        <div style={{ marginTop: 18, textAlign: "center" }}>
+          <Link to="/" className="muted" style={{ textDecoration: "none" }}>
+            &larr; Retour aux offres de stage
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

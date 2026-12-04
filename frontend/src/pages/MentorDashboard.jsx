@@ -183,225 +183,298 @@ export default function MentorDashboard() {
   };
 
   return (
-    <div style={{ maxWidth: 1000, margin: "32px auto", padding: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-        <h2>Espace Mentor — Projets & Tâches ({user?.login})</h2>
-        <button onClick={handleLogout} style={{ padding: "8px 14px", cursor: "pointer" }}>
-          Déconnexion
-        </button>
-      </div>
-
-      {message && <p style={{ color: "green" }}>{message}</p>}
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-
-      <h3>Proposer un nouveau projet de stage</h3>
-      <form
-        onSubmit={handleCreateProjet}
-        style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 32, padding: 16, border: "1px solid #ddd", borderRadius: 8 }}
-      >
-        <input
-          name="titre"
-          placeholder="Titre du projet"
-          value={form.titre}
-          onChange={handleChange}
-          required
-          style={{ gridColumn: "1 / -1", padding: 8 }}
-        />
-
-        <label style={{ display: "flex", flexDirection: "column", fontSize: 13 }}>
-          Date début
-          <input name="dateDebut" type="date" value={form.dateDebut} onChange={handleChange} required style={{ padding: 8 }} />
-        </label>
-
-        <label style={{ display: "flex", flexDirection: "column", fontSize: 13 }}>
-          Date fin
-          <input name="dateFin" type="date" value={form.dateFin} onChange={handleChange} required style={{ padding: 8 }} />
-        </label>
-
-        <label style={{ display: "flex", flexDirection: "column", fontSize: 13 }}>
-          Date limite candidature
-          <input name="dateLimiteCandidature" type="date" value={form.dateLimiteCandidature} onChange={handleChange} style={{ padding: 8 }} />
-        </label>
-
-        <label style={{ display: "flex", flexDirection: "column", fontSize: 13 }}>
-          Mois recrutement (1-12)
-          <input name="moisRecrutement" type="number" min="1" max="12" value={form.moisRecrutement} onChange={handleChange} required style={{ padding: 8 }} />
-        </label>
-
-        <label style={{ display: "flex", flexDirection: "column", fontSize: 13 }}>
-          Année recrutement
-          <input name="anneeRecrutement" type="number" min="2025" max="2035" value={form.anneeRecrutement} onChange={handleChange} required style={{ padding: 8 }} />
-        </label>
-
-        <textarea
-          name="objectifs"
-          placeholder="Objectifs du stage..."
-          rows="3"
-          value={form.objectifs}
-          onChange={handleChange}
-          required
-          style={{ gridColumn: "1 / -1", padding: 8 }}
-        />
-
-        <div style={{ gridColumn: "1 / -1" }}>
-          <strong>Niveaux requis :</strong>
-          <div style={{ display: "flex", gap: 16, marginTop: 6, flexWrap: "wrap" }}>
-            {niveaux.map((n) => (
-              <label key={n.id} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <input
-                  type="checkbox"
-                  checked={form.niveauIds.includes(n.id)}
-                  onChange={() => handleToggleNiveau(n.id)}
-                />
-                {n.niveau}
-              </label>
-            ))}
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="topbar-inner">
+          <div className="topbar-brand">
+            <h1 className="topbar-title">Espace Mentor — Projets &amp; Tâches</h1>
+            <p className="topbar-subtitle">Proposez des sujets de stage et suivez les tâches.</p>
           </div>
-        </div>
-
-        <div style={{ gridColumn: "1 / -1" }}>
-          <strong>Compétences & Poids :</strong>
-          <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-            <select
-              value={selectedCompId}
-              onChange={(e) => setSelectedCompId(e.target.value)}
-              style={{ padding: 8, flex: 1 }}
-            >
-              <option value="">-- Choisir une compétence --</option>
-              {competencesRef.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.libelle}
-                </option>
-              ))}
-            </select>
-            <input
-              type="number"
-              min="1"
-              max="5"
-              value={selectedPoids}
-              onChange={(e) => setSelectedPoids(e.target.value)}
-              style={{ width: 70, padding: 8 }}
-              title="Poids (1 à 5)"
-            />
-            <button type="button" onClick={handleAddCompetence} style={{ padding: "8px 14px", cursor: "pointer" }}>
-              + Ajouter
+          <div className="topbar-actions">
+            <span className="user-pill">{user?.login}</span>
+            <button onClick={handleLogout} className="btn btn-sm">
+              Déconnexion
             </button>
           </div>
-
-          {form.competences.length > 0 && (
-            <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-              {form.competences.map((cp) => (
-                <span
-                  key={cp.competenceId}
-                  style={{ padding: "4px 10px", background: "#f0f0f0", borderRadius: 16, fontSize: 13 }}
-                >
-                  {getCompLibelle(cp.competenceId)} (poids: {cp.poids}){" "}
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveCompetence(cp.competenceId)}
-                    style={{ border: "none", background: "transparent", cursor: "pointer", color: "crimson" }}
-                  >
-                    ✕
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
         </div>
+      </header>
 
-        <button type="submit" style={{ gridColumn: "1 / -1", padding: 10, cursor: "pointer" }}>
-          Enregistrer le projet
-        </button>
-      </form>
+      <main className="page-container page-container-narrow stack-lg">
+        {message && <div className="alert alert-success">{message}</div>}
+        {error && <div className="alert alert-error">{error}</div>}
 
-      <h3>Mes projets ({projets.length})</h3>
-      {projets.length === 0 ? (
-        <p>Aucun projet créé pour le moment.</p>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          {projets.map((p) => (
-            <div key={p.id} style={{ border: "1px solid #ccc", borderRadius: 8, padding: 16 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <h4 style={{ margin: 0 }}>
-                  {p.titre}{" "}
-                  <span style={{ fontSize: 12, padding: "2px 8px", borderRadius: 12, background: p.publie ? "#d4edda" : "#fff3cd" }}>
-                    {p.publie ? "Publié" : "Brouillon"}
-                  </span>
-                </h4>
-                {!p.publie && (
-                  <button onClick={() => handleDeleteProjet(p.id)} style={{ color: "crimson", cursor: "pointer" }}>
-                    Supprimer
-                  </button>
-                )}
+        <section className="card">
+          <div className="section-header">
+            <h2 className="section-title">Proposer un nouveau projet de stage</h2>
+          </div>
+
+          <form onSubmit={handleCreateProjet} className="form-grid-3">
+            <label className="field form-full">
+              Titre du projet
+              <input
+                className="input"
+                name="titre"
+                placeholder="Ex: Plateforme de gestion des stages"
+                value={form.titre}
+                onChange={handleChange}
+                required
+              />
+            </label>
+
+            <label className="field">
+              Date début
+              <input
+                className="input"
+                name="dateDebut"
+                type="date"
+                value={form.dateDebut}
+                onChange={handleChange}
+                required
+              />
+            </label>
+
+            <label className="field">
+              Date fin
+              <input
+                className="input"
+                name="dateFin"
+                type="date"
+                value={form.dateFin}
+                onChange={handleChange}
+                required
+              />
+            </label>
+
+            <label className="field">
+              Date limite candidature
+              <input
+                className="input"
+                name="dateLimiteCandidature"
+                type="date"
+                value={form.dateLimiteCandidature}
+                onChange={handleChange}
+              />
+            </label>
+
+            <label className="field">
+              Mois recrutement (1–12)
+              <input
+                className="input"
+                name="moisRecrutement"
+                type="number"
+                min="1"
+                max="12"
+                value={form.moisRecrutement}
+                onChange={handleChange}
+                required
+              />
+            </label>
+
+            <label className="field">
+              Année recrutement
+              <input
+                className="input"
+                name="anneeRecrutement"
+                type="number"
+                min="2025"
+                max="2035"
+                value={form.anneeRecrutement}
+                onChange={handleChange}
+                required
+              />
+            </label>
+
+            <label className="field form-full">
+              Objectifs du stage
+              <textarea
+                className="textarea"
+                name="objectifs"
+                placeholder="Décrivez les objectifs et livrables attendus..."
+                rows="3"
+                value={form.objectifs}
+                onChange={handleChange}
+                required
+              />
+            </label>
+
+            <div className="form-full">
+              <span className="field">Niveaux requis</span>
+              <div className="checkbox-group">
+                {niveaux.map((n) => (
+                  <label key={n.id} className="checkbox-pill">
+                    <input
+                      type="checkbox"
+                      checked={form.niveauIds.includes(n.id)}
+                      onChange={() => handleToggleNiveau(n.id)}
+                    />
+                    {n.niveau}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="form-full">
+              <span className="field">Compétences &amp; Poids</span>
+              <div className="inline-row" style={{ marginTop: 6 }}>
+                <select
+                  className="select"
+                  value={selectedCompId}
+                  onChange={(e) => setSelectedCompId(e.target.value)}
+                >
+                  <option value="">-- Choisir une compétence --</option>
+                  {competencesRef.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.libelle}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="input"
+                  type="number"
+                  min="1"
+                  max="5"
+                  value={selectedPoids}
+                  onChange={(e) => setSelectedPoids(e.target.value)}
+                  style={{ width: 84 }}
+                  title="Poids (1 à 5)"
+                />
+                <button type="button" onClick={handleAddCompetence} className="btn">
+                  + Ajouter
+                </button>
               </div>
 
-              <p style={{ margin: "8px 0", fontSize: 14, color: "#555" }}>
-                Du <strong>{p.dateDebut}</strong> au <strong>{p.dateFin}</strong> | Recrutement :{" "}
-                <strong>{p.moisRecrutement}/{p.anneeRecrutement}</strong>
-                {p.dateLimiteCandidature && <> | Limite : <strong>{p.dateLimiteCandidature}</strong></>}
-              </p>
+              {form.competences.length > 0 && (
+                <div className="chip-list">
+                  {form.competences.map((cp) => (
+                    <span key={cp.competenceId} className="chip">
+                      {getCompLibelle(cp.competenceId)} (poids {cp.poids})
+                      <button
+                        type="button"
+                        className="chip-remove"
+                        onClick={() => handleRemoveCompetence(cp.competenceId)}
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
 
-              <p style={{ margin: "8px 0" }}>{p.objectifs}</p>
+            <div className="form-full">
+              <button type="submit" className="btn btn-primary">
+                Enregistrer le projet
+              </button>
+            </div>
+          </form>
+        </section>
 
-              <p style={{ margin: "6px 0", fontSize: 14 }}>
-                <strong>Niveaux :</strong>{" "}
-                {p.niveaux.length > 0 ? p.niveaux.map((n) => n.niveau).join(", ") : "—"}
-              </p>
+        <section className="stack">
+          <div className="section-header" style={{ marginBottom: 0 }}>
+            <h2 className="section-title">Mes projets ({projets.length})</h2>
+          </div>
 
-              <p style={{ margin: "6px 0", fontSize: 14 }}>
-                <strong>Compétences :</strong>{" "}
-                {p.competences.length > 0
-                  ? p.competences.map((c) => `${c.libelle} (poids ${c.poids})`).join(", ")
-                  : "—"}
-              </p>
-
-              <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid #eee" }}>
-                <strong>Tâches ({p.taches.length})</strong>
-                <div style={{ display: "flex", gap: 8, margin: "8px 0" }}>
-                  <input
-                    type="text"
-                    placeholder="Nouvelle tâche..."
-                    value={newTaskLabels[p.id] || ""}
-                    onChange={(e) => setNewTaskLabels({ ...newTaskLabels, [p.id]: e.target.value })}
-                    style={{ flex: 1, padding: 6 }}
-                  />
-                  <button type="button" onClick={() => handleAddTache(p.id)} style={{ padding: "6px 12px", cursor: "pointer" }}>
-                    Ajouter tâche
-                  </button>
+          {projets.length === 0 ? (
+            <div className="empty-state">Aucun projet créé pour le moment.</div>
+          ) : (
+            projets.map((p) => (
+              <article key={p.id} className="card">
+                <div className="section-header">
+                  <div className="inline-row">
+                    <h3 className="section-title">{p.titre}</h3>
+                    <span className={`badge ${p.publie ? "badge-success" : "badge-warning"}`}>
+                      {p.publie ? "Publié" : "Brouillon"}
+                    </span>
+                  </div>
+                  {!p.publie && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteProjet(p.id)}
+                      className="btn btn-danger btn-sm"
+                    >
+                      Supprimer
+                    </button>
+                  )}
                 </div>
 
-                {p.taches.length > 0 && (
-                  <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-                    {p.taches.map((t) => (
-                      <li key={t.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <span style={{ flex: 1 }}>{t.libelle}</span>
-                        <select
-                          value={t.statut}
-                          onChange={(e) => handleStatutChange(t.id, e.target.value)}
-                          style={{ padding: 4 }}
-                        >
-                          {STATUTS_TACHE.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteTache(t.id)}
-                          style={{ color: "crimson", cursor: "pointer" }}
-                        >
-                          Supprimer
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+                <p className="muted" style={{ margin: "0 0 8px" }}>
+                  Du <strong>{p.dateDebut}</strong> au <strong>{p.dateFin}</strong> &bull; Recrutement :{" "}
+                  <strong>{p.moisRecrutement}/{p.anneeRecrutement}</strong>
+                  {p.dateLimiteCandidature && (
+                    <> &bull; Limite : <strong>{p.dateLimiteCandidature}</strong></>
+                  )}
+                </p>
+
+                <p style={{ margin: "0 0 12px" }}>{p.objectifs}</p>
+
+                <div className="chip-list">
+                  {p.niveaux.map((n) => (
+                    <span key={n.id} className="badge badge-info">
+                      {n.niveau}
+                    </span>
+                  ))}
+                  {p.competences.map((c) => (
+                    <span key={c.competenceId} className="chip">
+                      {c.libelle} (poids {c.poids})
+                    </span>
+                  ))}
+                </div>
+
+                <div className="task-section">
+                  <strong style={{ fontSize: "0.9rem" }}>Tâches ({p.taches.length})</strong>
+                  <div className="inline-row" style={{ marginTop: 8 }}>
+                    <input
+                      className="input"
+                      type="text"
+                      placeholder="Ajouter une nouvelle tâche..."
+                      value={newTaskLabels[p.id] || ""}
+                      onChange={(e) =>
+                        setNewTaskLabels({ ...newTaskLabels, [p.id]: e.target.value })
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddTache(p.id)}
+                      className="btn btn-primary btn-sm"
+                    >
+                      Ajouter
+                    </button>
+                  </div>
+
+                  {p.taches.length > 0 && (
+                    <ul className="task-list">
+                      {p.taches.map((t) => (
+                        <li key={t.id} className="task-item">
+                          <span style={{ flex: 1 }}>{t.libelle}</span>
+                          <select
+                            className="select"
+                            value={t.statut}
+                            onChange={(e) => handleStatutChange(t.id, e.target.value)}
+                            style={{ width: 140 }}
+                          >
+                            {STATUTS_TACHE.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTache(t.id)}
+                            className="btn btn-danger btn-sm"
+                          >
+                            Supprimer
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </article>
+            ))
+          )}
+        </section>
+      </main>
     </div>
   );
 }
