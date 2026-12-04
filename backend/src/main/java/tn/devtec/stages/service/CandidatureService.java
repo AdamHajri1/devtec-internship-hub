@@ -12,6 +12,7 @@ import tn.devtec.stages.repository.CandidatureRepository;
 import tn.devtec.stages.repository.CompetenceRepository;
 import tn.devtec.stages.repository.NiveauEtudesRepository;
 import tn.devtec.stages.repository.ProjetStageRepository;
+import tn.devtec.stages.repository.ConventionStageRepository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -28,6 +29,7 @@ public class CandidatureService {
     private final ProjetStageRepository projetStageRepository;
     private final NiveauEtudesRepository niveauEtudesRepository;
     private final CompetenceRepository competenceRepository;
+    private final ConventionStageRepository conventionStageRepository;
 
     @Transactional
     public CandidatureResponse postuler(CreateCandidatureRequest req) {
@@ -100,6 +102,13 @@ public class CandidatureService {
     public CandidatureResponse updateStatut(Long candidatureId, StatutCandidature statut) {
         Candidature candidature = candidatureRepository.findById(candidatureId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Candidature introuvable."));
+
+        if (conventionStageRepository.existsByCandidatureId(candidatureId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Impossible de modifier le statut : une convention de stage a déjà été générée pour cette candidature."
+            );
+        }
 
         candidature.setStatut(statut);
         candidature = candidatureRepository.save(candidature);
