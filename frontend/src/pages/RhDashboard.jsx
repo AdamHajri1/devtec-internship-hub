@@ -9,11 +9,19 @@ const STATUT_BADGE = {
   REFUSEE: "badge-danger",
 };
 
+const INITIAL_STATS = {
+  totalProjets: 0,
+  projetsPublies: 0,
+  candidaturesEnAttente: 0,
+  conventionsGenerees: 0,
+};
+
 export default function RhDashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState("projets");
+  const [stats, setStats] = useState(INITIAL_STATS);
   const [projets, setProjets] = useState([]);
   const [candidatures, setCandidatures] = useState([]);
   const [conventions, setConventions] = useState([]);
@@ -21,6 +29,15 @@ export default function RhDashboard() {
   const [selectedConvention, setSelectedConvention] = useState(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  const fetchStats = async () => {
+    try {
+      const { data } = await api.get("/rh/stats");
+      setStats(data);
+    } catch {
+      // Keep existing stats if refresh fails
+    }
+  };
 
   const fetchProjets = async () => {
     try {
@@ -55,12 +72,14 @@ export default function RhDashboard() {
 
     const loadInitial = async () => {
       try {
-        const [projetsRes, candRes, convRes] = await Promise.all([
+        const [statsRes, projetsRes, candRes, convRes] = await Promise.all([
+          api.get("/rh/stats"),
           api.get("/rh/projets"),
           api.get("/rh/candidatures"),
           api.get("/rh/conventions"),
         ]);
         if (!ignore) {
+          setStats(statsRes.data);
           setProjets(projetsRes.data);
           setCandidatures(candRes.data);
           setConventions(convRes.data);
@@ -92,6 +111,7 @@ export default function RhDashboard() {
           : `Le projet "${data.titre}" a été dépublié (brouillon).`
       );
       fetchProjets();
+      fetchStats();
     } catch (err) {
       setError(err.response?.data?.message || "Impossible de modifier le statut de publication.");
     }
@@ -110,6 +130,7 @@ export default function RhDashboard() {
       const { data } = await api.patch(`/rh/candidatures/${id}/statut`, { statut });
       setMessage(`Candidature de ${data.prenom} ${data.nomCandidate} marquée : ${data.statut}.`);
       fetchCandidatures();
+      fetchStats();
     } catch (err) {
       setError(err.response?.data?.message || "Impossible de mettre à jour le statut.");
     }
@@ -121,7 +142,7 @@ export default function RhDashboard() {
     try {
       const { data } = await api.post(`/rh/conventions/candidature/${candidatureId}`);
       setMessage(`Convention ${data.numero} générée avec succès.`);
-      await fetchConventions();
+      await Promise.all([fetchConventions(), fetchStats()]);
       setSelectedConvention(data);
     } catch (err) {
       setError(err.response?.data?.message || "Impossible de générer la convention.");
@@ -154,6 +175,44 @@ export default function RhDashboard() {
 
       <main className="page-container">
         <div className="no-print">
+          <section className="kpi-grid" aria-label="Indicateurs RH">
+            <button
+              type="button"
+              className="kpi-card"
+              onClick={() => setActiveTab("projets")}
+            >
+              <span className="kpi-label">Total projets</span>
+              <span className="kpi-value">{stats.totalProjets}</span>
+            </button>
+
+            <button
+              type="button"
+              className="kpi-card kpi-card-success"
+              onClick={() => setActiveTab("projets")}
+            >
+              <span className="kpi-label">Offres publiées</span>
+              <span className="kpi-value">{stats.projetsPublies}</span>
+            </button>
+
+            <button
+              type="button"
+              className="kpi-card kpi-card-warning"
+              onClick={() => setActiveTab("candidatures")}
+            >
+              <span className="kpi-label">Candidatures en attente</span>
+              <span className="kpi-value">{stats.candidaturesEnAttente}</span>
+            </button>
+
+            <button
+              type="button"
+              className="kpi-card"
+              onClick={() => setActiveTab("conventions")}
+            >
+              <span className="kpi-label">Conventions générées</span>
+              <span className="kpi-value">{stats.conventionsGenerees}</span>
+            </button>
+          </section>
+
           <div className="tabs">
             <button
               type="button"
