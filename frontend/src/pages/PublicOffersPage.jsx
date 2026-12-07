@@ -63,7 +63,12 @@ export default function PublicOffersPage() {
   };
 
   const handleFormChange = (e) => {
-    setAppForm({ ...appForm, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    if (name === "telephone") {
+      setAppForm({ ...appForm, telephone: value.replace(/\D/g, "").slice(0, 8) });
+      return;
+    }
+    setAppForm({ ...appForm, [name]: value });
   };
 
   const handleToggleCompetence = (id) => {
@@ -84,11 +89,46 @@ export default function PublicOffersPage() {
 
     setSubmitError("");
     setSubmitMessage("");
+
+    const nameRegex = /^[\p{L}]+([ '-][\p{L}]+)*$/u;
+    const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+    const cleanNom = appForm.nomCandidate.trim().replace(/\s+/g, " ");
+    const cleanPrenom = appForm.prenom.trim().replace(/\s+/g, " ");
+    const cleanEmail = appForm.email.trim().toLowerCase();
+    const cleanTel = appForm.telephone.trim();
+    const cleanAdr = appForm.adresse.trim().replace(/\s+/g, " ");
+
+    if (cleanNom.length < 2 || !nameRegex.test(cleanNom)) {
+      setSubmitError("Le nom doit contenir au moins 2 lettres (sans chiffres ni symboles).");
+      return;
+    }
+    if (cleanPrenom.length < 2 || !nameRegex.test(cleanPrenom)) {
+      setSubmitError("Le prénom doit contenir au moins 2 lettres (sans chiffres ni symboles).");
+      return;
+    }
+    if (!emailRegex.test(cleanEmail)) {
+      setSubmitError("Veuillez saisir une adresse email valide.");
+      return;
+    }
+    if (!/^\d{8}$/.test(cleanTel) || /^0+$/.test(cleanTel)) {
+      setSubmitError("Le numéro de téléphone est obligatoire et doit contenir exactement 8 chiffres.");
+      return;
+    }
+    if (cleanAdr.length > 0 && cleanAdr.length < 3) {
+      setSubmitError("L'adresse doit contenir au moins 3 caractères (ou rester vide).");
+      return;
+    }
+
     setSubmitting(true);
 
     try {
       const { data } = await api.post("/public/candidatures", {
         ...appForm,
+        nomCandidate: cleanNom,
+        prenom: cleanPrenom,
+        email: cleanEmail,
+        telephone: cleanTel,
+        adresse: cleanAdr || null,
         projetId: selectedProjet.id,
         niveauId: Number(appForm.niveauId),
       });
@@ -115,8 +155,8 @@ export default function PublicOffersPage() {
             </p>
           </div>
           <div className="topbar-actions">
-            <Link to="/login" className="btn btn-primary">
-              Espace Personnel
+            <Link to="/" className="btn btn-primary">
+              &larr; Connexion (Espace Personnel)
             </Link>
           </div>
         </div>
@@ -181,13 +221,20 @@ export default function PublicOffersPage() {
               </label>
 
               <label className="field">
-                Téléphone
+                <span className="field-label-row">
+                  <span>Téléphone *</span>
+                  <span className="field-counter">{appForm.telephone.length}/8 chiffres</span>
+                </span>
                 <input
                   className="input"
                   name="telephone"
-                  placeholder="Ex: 22 111 222"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={8}
+                  placeholder="Ex: 22111222"
                   value={appForm.telephone}
                   onChange={handleFormChange}
+                  required
                 />
               </label>
 

@@ -7,6 +7,7 @@ import tn.devtec.stages.dto.RhStatsResponse;
 import tn.devtec.stages.entity.StatutCandidature;
 import tn.devtec.stages.repository.CandidatureRepository;
 import tn.devtec.stages.repository.ConventionStageRepository;
+import tn.devtec.stages.repository.MentorRepository;
 import tn.devtec.stages.repository.ProjetStageRepository;
 
 @Service
@@ -16,6 +17,7 @@ public class RhStatsService {
     private final ProjetStageRepository projetStageRepository;
     private final CandidatureRepository candidatureRepository;
     private final ConventionStageRepository conventionStageRepository;
+    private final MentorRepository mentorRepository;
 
     @Transactional(readOnly = true)
     public RhStatsResponse getStats() {
@@ -23,7 +25,9 @@ public class RhStatsService {
                 projetStageRepository.count(),
                 projetStageRepository.countByPublieTrue(),
                 candidatureRepository.countByStatut(StatutCandidature.EN_ATTENTE),
-                conventionStageRepository.count()
+                candidatureRepository.countByStatut(StatutCandidature.ACCEPTEE),
+                conventionStageRepository.count(),
+                mentorRepository.count()
         );
     }
 }

@@ -12,6 +12,7 @@ import tn.devtec.stages.dto.TacheRequest;
 import tn.devtec.stages.entity.*;
 import tn.devtec.stages.repository.*;
 
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -25,6 +26,7 @@ public class MentorProjetService {
     private final NiveauEtudesRepository niveauEtudesRepository;
     private final CompetenceRepository competenceRepository;
     private final TacheRepository tacheRepository;
+    private final CandidatureRepository candidatureRepository;
 
     @Transactional(readOnly = true)
     public List<ProjetResponse> listMyProjets(String mentorLogin) {
@@ -37,7 +39,24 @@ public class MentorProjetService {
     @Transactional
     public ProjetResponse createProjet(String mentorLogin, CreateProjetRequest req) {
         if (!req.dateFin().isAfter(req.dateDebut())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La date de fin doit être après la date de début.");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La date de fin doit être strictement postérieure à la date de début."
+            );
+        }
+
+        if (req.dateLimiteCandidature().isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La date limite de candidature ne peut pas être dans le passé."
+            );
+        }
+
+        if (req.dateLimiteCandidature().isAfter(req.dateFin())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La date limite de candidature ne doit pas dépasser la date de fin du stage."
+            );
         }
 
         Mentor mentor = getMentorOrThrow(mentorLogin);
@@ -47,15 +66,16 @@ public class MentorProjetService {
             niveaux.addAll(niveauEtudesRepository.findAllById(req.niveauIds()));
         }
 
+        // Direct publication upon creation by the Mentor (no RH validation needed)
         ProjetStage projet = ProjetStage.builder()
-                .titre(req.titre())
+                .titre(req.titre().trim())
                 .dateDebut(req.dateDebut())
                 .dateFin(req.dateFin())
-                .objectifs(req.objectifs())
+                .objectifs(req.objectifs().trim())
                 .dateLimiteCandidature(req.dateLimiteCandidature())
                 .moisRecrutement(req.moisRecrutement())
                 .anneeRecrutement(req.anneeRecrutement())
-                .publie(false)
+                .publie(true)
                 .mentor(mentor)
                 .niveauxRequis(niveaux)
                 .build();
@@ -80,10 +100,32 @@ public class MentorProjetService {
     }
 
     @Transactional
+    public ProjetResponse togglePublie(String mentorLogin, Long projetId) {
+        ProjetStage projet = getOwnedProjetOrThrow(mentorLogin, projetId);
+        if (!projet.isPublie()) {
+            if (projet.getDateLimiteCandidature() == null
+                    || projet.getDateLimiteCandidature().isBefore(LocalDate.now())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Impossible de réouvrir une offre dont la date limite de candidature est dépassée."
+                );
+            }
+        }
+        projet.setPublie(!projet.isPublie());
+        projet = projetStageRepository.save(projet);
+        return toResponse(projet);
+    }
+
+    @Transactional
     public void deleteProjet(String mentorLogin, Long projetId) {
         ProjetStage projet = getOwnedProjetOrThrow(mentorLogin, projetId);
-        if (projet.isPublie()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Impossible de supprimer un projet déjà publié.");
+        long nbCandidatures = candidatureRepository.countByProjetId(projetId);
+        if (nbCandidatures > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Suppression impossible : ce projet a déjà reçu " + nbCandidatures
+                            + " candidature(s). Clôturez l'offre à la place."
+            );
         }
         projetStageRepository.delete(projet);
     }
@@ -93,7 +135,7 @@ public class MentorProjetService {
         ProjetStage projet = getOwnedProjetOrThrow(mentorLogin, projetId);
 
         Tache tache = Tache.builder()
-                .libelle(req.libelle())
+                .libelle(req.libelle().trim())
                 .statut(req.statut() != null ? req.statut() : StatutTache.A_FAIRE)
                 .projet(projet)
                 .build();

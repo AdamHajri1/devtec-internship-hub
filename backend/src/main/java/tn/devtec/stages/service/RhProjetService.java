@@ -1,10 +1,8 @@
 package tn.devtec.stages.service;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 import tn.devtec.stages.dto.ProjetResponse;
 import tn.devtec.stages.entity.ProjetStage;
 import tn.devtec.stages.repository.ProjetStageRepository;
@@ -32,23 +30,6 @@ public class RhProjetService {
                 .stream()
                 .map(this::toResponse)
                 .toList();
-    }
-
-    @Transactional
-    public ProjetResponse togglePublie(Long projetId) {
-        ProjetStage projet = projetStageRepository.findById(projetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Projet introuvable."));
-
-        if (!projet.isPublie() && projet.getDateLimiteCandidature() == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Une date limite de candidature est requise pour publier ce projet."
-            );
-        }
-
-        projet.setPublie(!projet.isPublie());
-        projet = projetStageRepository.save(projet);
-        return toResponse(projet);
     }
 
     private ProjetResponse toResponse(ProjetStage p) {

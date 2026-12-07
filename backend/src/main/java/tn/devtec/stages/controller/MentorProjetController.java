@@ -38,6 +38,11 @@ public class MentorProjetController {
                 .body(mentorProjetService.createProjet(auth.getName(), request));
     }
 
+    @PatchMapping("/projets/{id}/toggle-publie")
+    public ResponseEntity<ProjetResponse> togglePublie(Authentication auth, @PathVariable Long id) {
+        return ResponseEntity.ok(mentorProjetService.togglePublie(auth.getName(), id));
+    }
+
     @DeleteMapping("/projets/{id}")
     public ResponseEntity<Void> deleteProjet(Authentication auth, @PathVariable Long id) {
         mentorProjetService.deleteProjet(auth.getName(), id);

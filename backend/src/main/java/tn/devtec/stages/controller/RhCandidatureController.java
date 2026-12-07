@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.devtec.stages.dto.CandidatureResponse;
+import tn.devtec.stages.dto.UpdateStagiaireRequest;
 import tn.devtec.stages.entity.StatutCandidature;
 import tn.devtec.stages.service.CandidatureService;
 
@@ -33,5 +34,19 @@ public class RhCandidatureController {
             @Valid @RequestBody UpdateCandidatureStatutRequest request
     ) {
         return ResponseEntity.ok(candidatureService.updateStatut(id, request.statut()));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<CandidatureResponse> updateStagiaireInfo(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateStagiaireRequest request
+    ) {
+        return ResponseEntity.ok(candidatureService.updateStagiaireInfo(id, request));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteCandidature(@PathVariable Long id) {
+        candidatureService.deleteCandidature(id);
+        return ResponseEntity.noContent().build();
     }
 }

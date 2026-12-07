@@ -7,6 +7,7 @@ import java.util.List;
 
 public interface ProjetStageRepository extends JpaRepository<ProjetStage, Long> {
     List<ProjetStage> findByMentorId(Long mentorId);
+    long countByMentorId(Long mentorId);
     List<ProjetStage> findByPublieTrueAndDateLimiteCandidatureGreaterThanEqual(LocalDate date);
     
     long countByPublieTrue();

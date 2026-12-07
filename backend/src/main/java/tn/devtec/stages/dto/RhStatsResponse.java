@@ -4,5 +4,7 @@ public record RhStatsResponse(
         long totalProjets,
         long projetsPublies,
         long candidaturesEnAttente,
-        long conventionsGenerees
+        long stagiairesAcceptes,
+        long conventionsGenerees,
+        long totalMentors
 ) {}

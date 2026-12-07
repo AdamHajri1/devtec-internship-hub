@@ -31,4 +31,10 @@ public class RhConventionController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(conventionStageService.generateForCandidature(candidatureId));
     }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteConvention(@PathVariable Long id) {
+        conventionStageService.deleteConvention(id);
+        return ResponseEntity.noContent().build();
+    }
 }

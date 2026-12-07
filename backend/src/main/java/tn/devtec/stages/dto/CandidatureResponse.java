@@ -2,6 +2,7 @@ package tn.devtec.stages.dto;
 
 import tn.devtec.stages.entity.StatutCandidature;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -17,6 +18,11 @@ public record CandidatureResponse(
         int score,
         Long projetId,
         String projetTitre,
+        String mentorNom,
+        LocalDate dateDebut,
+        LocalDate dateFin,
+        int totalTaches,
+        int tachesTerminees,
         String niveau,
         List<String> competences
 ) {}

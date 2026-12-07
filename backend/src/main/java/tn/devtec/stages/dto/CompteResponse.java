@@ -12,5 +12,6 @@ public record CompteResponse(
         String email,
         String telephone,
         String adresse,
-        String specialite
+        String specialite,
+        long nbProjets
 ) {}

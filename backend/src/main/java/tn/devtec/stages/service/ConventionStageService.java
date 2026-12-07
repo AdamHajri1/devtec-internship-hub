@@ -79,6 +79,13 @@ public class ConventionStageService {
         return toResponse(convention);
     }
 
+    @Transactional
+    public void deleteConvention(Long id) {
+        ConventionStage convention = conventionStageRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Convention introuvable."));
+        conventionStageRepository.delete(convention);
+    }
+
     private ConventionResponse toResponse(ConventionStage conv) {
         Candidature c = conv.getCandidature();
         ProjetStage p = c.getProjet();

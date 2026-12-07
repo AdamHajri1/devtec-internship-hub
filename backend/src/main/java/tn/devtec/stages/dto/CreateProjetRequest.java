@@ -1,20 +1,43 @@
 package tn.devtec.stages.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 import java.util.List;
 
 public record CreateProjetRequest(
-        @NotBlank(message = "Le titre est obligatoire") String titre,
-        @NotNull(message = "La date de début est obligatoire") LocalDate dateDebut,
-        @NotNull(message = "La date de fin est obligatoire") LocalDate dateFin,
-        @NotBlank(message = "Les objectifs sont obligatoires") String objectifs,
+        @NotBlank(message = "Le titre du projet est obligatoire.")
+        @Size(min = 5, max = 150, message = "Le titre doit contenir entre 5 et 150 caractères.")
+        String titre,
+
+        @NotNull(message = "La date de début est obligatoire.")
+        LocalDate dateDebut,
+
+        @NotNull(message = "La date de fin est obligatoire.")
+        LocalDate dateFin,
+
+        @NotBlank(message = "Les objectifs du stage sont obligatoires.")
+        @Size(min = 10, max = 2000, message = "Les objectifs doivent contenir au moins 10 caractères.")
+        String objectifs,
+
+        @NotNull(message = "La date limite de candidature est obligatoire.")
         LocalDate dateLimiteCandidature,
-        @NotNull(message = "Le mois de recrutement est obligatoire") Integer moisRecrutement,
-        @NotNull(message = "L'année de recrutement est obligatoire") Integer anneeRecrutement,
+
+        @NotNull(message = "Le mois de recrutement est obligatoire.")
+        @Min(value = 1, message = "Mois invalide (1 à 12).")
+        @Max(value = 12, message = "Mois invalide (1 à 12).")
+        Integer moisRecrutement,
+
+        @NotNull(message = "L'année de recrutement est obligatoire.")
+        @Min(value = 2025, message = "Année invalide.")
+        @Max(value = 2035, message = "Année invalide.")
+        Integer anneeRecrutement,
+
         List<Long> niveauIds,
         List<@Valid CompetencePoidsRequest> competences
 ) {}

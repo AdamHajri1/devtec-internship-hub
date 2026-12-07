@@ -7,12 +7,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tn.devtec.stages.dto.CandidatureResponse;
 import tn.devtec.stages.dto.CreateCandidatureRequest;
+import tn.devtec.stages.dto.UpdateStagiaireRequest;
 import tn.devtec.stages.entity.*;
 import tn.devtec.stages.repository.CandidatureRepository;
 import tn.devtec.stages.repository.CompetenceRepository;
+import tn.devtec.stages.repository.ConventionStageRepository;
 import tn.devtec.stages.repository.NiveauEtudesRepository;
 import tn.devtec.stages.repository.ProjetStageRepository;
-import tn.devtec.stages.repository.ConventionStageRepository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -45,6 +46,21 @@ public class CandidatureService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La date limite de candidature est dépassée.");
         }
 
+        String cleanTel = req.telephone().trim();
+        if (cleanTel.chars().distinct().count() == 1 && cleanTel.startsWith("0")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Numéro de téléphone invalide.");
+        }
+
+        String cleanAdresse = (req.adresse() != null && !req.adresse().isBlank())
+                ? req.adresse().trim().replaceAll("\\s+", " ")
+                : null;
+        if (cleanAdresse != null && cleanAdresse.length() < 3) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "L'adresse doit contenir au moins 3 caractères (ou rester vide)."
+            );
+        }
+
         String normalizedEmail = req.email().trim().toLowerCase();
         if (candidatureRepository.existsByEmailAndProjetId(normalizedEmail, projet.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Vous avez déjà postulé à ce projet avec cet email.");
@@ -72,11 +88,11 @@ public class CandidatureService {
         int score = calculateWeightedScore(projet, candidateCompetences);
 
         Candidature candidature = Candidature.builder()
-                .nomCandidate(req.nomCandidate().trim())
-                .prenom(req.prenom().trim())
+                .nomCandidate(req.nomCandidate().trim().replaceAll("\\s+", " "))
+                .prenom(req.prenom().trim().replaceAll("\\s+", " "))
                 .email(normalizedEmail)
-                .telephone(req.telephone())
-                .adresse(req.adresse())
+                .telephone(cleanTel)
+                .adresse(cleanAdresse)
                 .dateCandidature(LocalDateTime.now())
                 .statut(StatutCandidature.EN_ATTENTE)
                 .score(score)
@@ -106,13 +122,68 @@ public class CandidatureService {
         if (conventionStageRepository.existsByCandidatureId(candidatureId)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Impossible de modifier le statut : une convention de stage a déjà été générée pour cette candidature."
+                    "Impossible de modifier le statut : une convention de stage a déjà été générée pour ce stagiaire."
             );
         }
 
         candidature.setStatut(statut);
         candidature = candidatureRepository.save(candidature);
         return toResponse(candidature);
+    }
+
+    @Transactional
+    public CandidatureResponse updateStagiaireInfo(Long candidatureId, UpdateStagiaireRequest req) {
+        Candidature candidature = candidatureRepository.findById(candidatureId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Stagiaire / candidature introuvable."));
+
+        String cleanTel = req.telephone().trim();
+        if (cleanTel.chars().distinct().count() == 1 && cleanTel.startsWith("0")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Numéro de téléphone invalide.");
+        }
+
+        String cleanAdresse = (req.adresse() != null && !req.adresse().isBlank())
+                ? req.adresse().trim().replaceAll("\\s+", " ")
+                : null;
+        if (cleanAdresse != null && cleanAdresse.length() < 3) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "L'adresse doit contenir au moins 3 caractères (ou rester vide)."
+            );
+        }
+
+        String normalizedEmail = req.email().trim().toLowerCase();
+        if (candidatureRepository.existsByEmailAndProjetIdAndIdNot(
+                normalizedEmail, candidature.getProjet().getId(), candidatureId
+        )) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cet email est déjà utilisé par une autre candidature sur ce même projet."
+            );
+        }
+
+        candidature.setNomCandidate(req.nomCandidate().trim().replaceAll("\\s+", " "));
+        candidature.setPrenom(req.prenom().trim().replaceAll("\\s+", " "));
+        candidature.setEmail(normalizedEmail);
+        candidature.setTelephone(cleanTel);
+        candidature.setAdresse(cleanAdresse);
+
+        candidature = candidatureRepository.save(candidature);
+        return toResponse(candidature);
+    }
+
+    @Transactional
+    public void deleteCandidature(Long candidatureId) {
+        Candidature candidature = candidatureRepository.findById(candidatureId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Candidature introuvable."));
+
+        if (conventionStageRepository.existsByCandidatureId(candidatureId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Suppression impossible : une convention de stage est liée à ce stagiaire. Annulez d'abord la convention."
+            );
+        }
+
+        candidatureRepository.delete(candidature);
     }
 
     private int calculateWeightedScore(ProjetStage projet, Set<Competence> candidateCompetences) {
@@ -146,6 +217,13 @@ public class CandidatureService {
                 .sorted()
                 .toList();
 
+        ProjetStage p = c.getProjet();
+        Mentor m = p.getMentor();
+        int totalTaches = p.getTaches() != null ? p.getTaches().size() : 0;
+        int tachesTerminees = p.getTaches() != null
+                ? (int) p.getTaches().stream().filter(t -> t.getStatut() == StatutTache.TERMINE).count()
+                : 0;
+
         return new CandidatureResponse(
                 c.getId(),
                 c.getNomCandidate(),
@@ -156,8 +234,13 @@ public class CandidatureService {
                 c.getDateCandidature(),
                 c.getStatut(),
                 c.getScore(),
-                c.getProjet().getId(),
-                c.getProjet().getTitre(),
+                p.getId(),
+                p.getTitre(),
+                m != null ? (m.getPrenom() + " " + m.getNom()) : "—",
+                p.getDateDebut(),
+                p.getDateFin(),
+                totalTaches,
+                tachesTerminees,
                 String.valueOf(c.getNiveauEtudes().getNiveau()),
                 compLabels
         );

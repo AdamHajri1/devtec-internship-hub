@@ -113,18 +113,62 @@ export default function MentorDashboard() {
     setError("");
     setMessage("");
 
+    const todayStr = new Date().toISOString().slice(0, 10);
+    if (form.titre.trim().length < 5) {
+      setError("Le titre du projet doit contenir au moins 5 caractères.");
+      return;
+    }
+    if (form.objectifs.trim().length < 10) {
+      setError("Les objectifs du stage doivent contenir au moins 10 caractères.");
+      return;
+    }
+    if (!form.dateDebut || !form.dateFin || form.dateFin <= form.dateDebut) {
+      setError("La date de fin doit être strictement postérieure à la date de début.");
+      return;
+    }
+    if (!form.dateLimiteCandidature) {
+      setError("La date limite de candidature est obligatoire pour publier l'offre.");
+      return;
+    }
+    if (form.dateLimiteCandidature < todayStr) {
+      setError("La date limite de candidature ne peut pas être dans le passé.");
+      return;
+    }
+    if (form.dateLimiteCandidature > form.dateFin) {
+      setError("La date limite de candidature ne doit pas dépasser la date de fin du stage.");
+      return;
+    }
+
     try {
       await api.post("/mentor/projets", {
         ...form,
+        titre: form.titre.trim(),
+        objectifs: form.objectifs.trim(),
         moisRecrutement: Number(form.moisRecrutement),
         anneeRecrutement: Number(form.anneeRecrutement),
-        dateLimiteCandidature: form.dateLimiteCandidature || null,
+        dateLimiteCandidature: form.dateLimiteCandidature,
       });
-      setMessage("Projet créé en brouillon avec succès.");
+      setMessage("Offre de stage publiée directement sur le portail candidats !");
       setForm(INITIAL_FORM);
       fetchProjets();
     } catch (err) {
-      setError(err.response?.data?.message || "Erreur lors de la création du projet.");
+      setError(err.response?.data?.message || "Erreur lors de la publication du projet.");
+    }
+  };
+
+  const handleTogglePublie = async (id) => {
+    setError("");
+    setMessage("");
+    try {
+      const { data } = await api.patch(`/mentor/projets/${id}/toggle-publie`);
+      setMessage(
+        data.publie
+          ? `L'offre "${data.titre}" est de nouveau ouverte aux candidatures.`
+          : `L'offre "${data.titre}" a été clôturée.`
+      );
+      fetchProjets();
+    } catch (err) {
+      setError(err.response?.data?.message || "Impossible de modifier la visibilité de l'offre.");
     }
   };
 
@@ -246,13 +290,14 @@ export default function MentorDashboard() {
             </label>
 
             <label className="field">
-              Date limite candidature
+              Date limite candidature *
               <input
                 className="input"
                 name="dateLimiteCandidature"
                 type="date"
                 value={form.dateLimiteCandidature}
                 onChange={handleChange}
+                required
               />
             </label>
 
@@ -363,7 +408,7 @@ export default function MentorDashboard() {
 
             <div className="form-full">
               <button type="submit" className="btn btn-primary">
-                Enregistrer le projet
+                Publier l&apos;offre de stage
               </button>
             </div>
           </form>
@@ -383,10 +428,17 @@ export default function MentorDashboard() {
                   <div className="inline-row">
                     <h3 className="section-title">{p.titre}</h3>
                     <span className={`badge ${p.publie ? "badge-success" : "badge-warning"}`}>
-                      {p.publie ? "Publié" : "Brouillon"}
+                      {p.publie ? "Publié (Ouvert)" : "Clôturé"}
                     </span>
                   </div>
-                  {!p.publie && (
+                  <div className="action-group">
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePublie(p.id)}
+                      className="btn btn-sm"
+                    >
+                      {p.publie ? "Clôturer l'offre" : "Réouvrir l'offre"}
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteProjet(p.id)}
@@ -394,7 +446,7 @@ export default function MentorDashboard() {
                     >
                       Supprimer
                     </button>
-                  )}
+                  </div>
                 </div>
 
                 <p className="muted" style={{ margin: "0 0 8px" }}>

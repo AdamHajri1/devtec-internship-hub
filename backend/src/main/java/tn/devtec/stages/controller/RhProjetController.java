@@ -19,9 +19,4 @@ public class RhProjetController {
     public ResponseEntity<List<ProjetResponse>> listAllProjets() {
         return ResponseEntity.ok(rhProjetService.listAllProjets());
     }
-
-    @PatchMapping("/{id}/toggle-publie")
-    public ResponseEntity<ProjetResponse> togglePublie(@PathVariable Long id) {
-        return ResponseEntity.ok(rhProjetService.togglePublie(id));
-    }
 }
