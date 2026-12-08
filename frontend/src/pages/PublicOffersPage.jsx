@@ -301,9 +301,17 @@ export default function PublicOffersPage() {
             <article key={p.id} className="card">
               <div className="section-header">
                 <h2 className="section-title">{p.titre}</h2>
-                <span className="badge badge-info">
-                  Date limite : {p.dateLimiteCandidature}
-                </span>
+                <div className="action-group">
+                  <span className="badge badge-success">
+                    Places : {p.nbStagiairesMax || 1}
+                  </span>
+                  <span className="badge badge-warning">
+                    Score min : {p.scoreMinimal ?? 50}%
+                  </span>
+                  <span className="badge badge-info">
+                    Date limite : {p.dateLimiteCandidature}
+                  </span>
+                </div>
               </div>
 
               <p className="muted" style={{ margin: "0 0 10px" }}>

@@ -24,6 +24,7 @@ public class ConventionStageService {
 
     private final ConventionStageRepository conventionStageRepository;
     private final CandidatureRepository candidatureRepository;
+    private final SelectionAutomatiqueService selectionAutomatiqueService;
 
     @Transactional
     public ConventionResponse generateForCandidature(Long candidatureId) {
@@ -84,6 +85,8 @@ public class ConventionStageService {
         ConventionStage convention = conventionStageRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Convention introuvable."));
         conventionStageRepository.delete(convention);
+        conventionStageRepository.flush();
+        selectionAutomatiqueService.executerSelectionGlobale();
     }
 
     private ConventionResponse toResponse(ConventionStage conv) {

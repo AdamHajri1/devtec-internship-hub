@@ -31,14 +31,16 @@ public class CandidatureService {
     private final NiveauEtudesRepository niveauEtudesRepository;
     private final CompetenceRepository competenceRepository;
     private final ConventionStageRepository conventionStageRepository;
+    private final SelectionAutomatiqueService selectionAutomatiqueService;
+    private final EmailService emailService;
 
     @Transactional
     public CandidatureResponse postuler(CreateCandidatureRequest req) {
         ProjetStage projet = projetStageRepository.findById(req.projetId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Projet introuvable."));
 
-        if (!projet.isPublie()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ce projet n'est pas ouvert aux candidatures.");
+        if (projet.isCloture() || !projet.isPublie()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ce projet est clôturé et n'accepte plus de candidatures.");
         }
 
         if (projet.getDateLimiteCandidature() != null
@@ -64,6 +66,23 @@ public class CandidatureService {
         String normalizedEmail = req.email().trim().toLowerCase();
         if (candidatureRepository.existsByEmailAndProjetId(normalizedEmail, projet.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Vous avez déjà postulé à ce projet avec cet email.");
+        }
+        if (candidatureRepository.existsByTelephoneAndProjetId(cleanTel, projet.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Vous avez déjà postulé à ce projet avec ce numéro de téléphone.");
+        }
+
+        // Vérifier si le candidat a déjà une convention officielle signée/générée sur un stage
+        boolean hasOfficialConvention = conventionStageRepository.findAll().stream()
+                .map(ConventionStage::getCandidature)
+                .anyMatch(existing ->
+                        existing.getEmail().equalsIgnoreCase(normalizedEmail)
+                                || (existing.getTelephone() != null && existing.getTelephone().trim().equals(cleanTel))
+                );
+        if (hasOfficialConvention) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Candidature refusée : vous disposez déjà d'une convention de stage officielle chez DevTec."
+            );
         }
 
         NiveauEtudes niveau = niveauEtudesRepository.findById(req.niveauId())
@@ -101,8 +120,42 @@ public class CandidatureService {
                 .competences(candidateCompetences)
                 .build();
 
-        candidature = candidatureRepository.save(candidature);
-        return toResponse(candidature);
+        candidature = candidatureRepository.saveAndFlush(candidature);
+        selectionAutomatiqueService.updateProvisionalRanksOnOpenProjects();
+
+        Candidature refreshed = candidatureRepository.findById(candidature.getId()).orElse(candidature);
+
+        // Envoyer l'email de confirmation de dépôt de candidature de manière asynchrone
+        ProjetStage p = refreshed.getProjet();
+        Mentor m = p.getMentor();
+        List<String> compLabels = refreshed.getCompetences().stream()
+                .map(Competence::getLibelle)
+                .sorted()
+                .toList();
+        emailService.sendApplicationReceivedEmail(new EmailService.EmailNotificationData(
+                refreshed.getEmail(),
+                refreshed.getPrenom(),
+                refreshed.getNomCandidate(),
+                refreshed.getTelephone(),
+                String.valueOf(refreshed.getNiveauEtudes().getNiveau()),
+                refreshed.getScore(),
+                refreshed.getRangClassement(),
+                refreshed.getMotifDecision(),
+                p.getTitre(),
+                p.getObjectifs(),
+                p.getDateDebut(),
+                p.getDateFin(),
+                p.getDateLimiteCandidature(),
+                p.getScoreMinimal(),
+                p.getNbStagiairesMax(),
+                m != null ? (m.getPrenom() + " " + m.getNom()) : "—",
+                m != null ? m.getSpecialite() : null,
+                m != null ? m.getEmail() : null,
+                compLabels,
+                List.of()
+        ));
+
+        return toResponse(refreshed);
     }
 
     @Transactional(readOnly = true)
@@ -112,23 +165,6 @@ public class CandidatureService {
                 : candidatureRepository.findAllByOrderByScoreDescDateCandidatureAsc();
 
         return list.stream().map(this::toResponse).toList();
-    }
-
-    @Transactional
-    public CandidatureResponse updateStatut(Long candidatureId, StatutCandidature statut) {
-        Candidature candidature = candidatureRepository.findById(candidatureId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Candidature introuvable."));
-
-        if (conventionStageRepository.existsByCandidatureId(candidatureId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Impossible de modifier le statut : une convention de stage a déjà été générée pour ce stagiaire."
-            );
-        }
-
-        candidature.setStatut(statut);
-        candidature = candidatureRepository.save(candidature);
-        return toResponse(candidature);
     }
 
     @Transactional
@@ -152,12 +188,18 @@ public class CandidatureService {
         }
 
         String normalizedEmail = req.email().trim().toLowerCase();
-        if (candidatureRepository.existsByEmailAndProjetIdAndIdNot(
-                normalizedEmail, candidature.getProjet().getId(), candidatureId
-        )) {
+        Long projId = candidature.getProjet().getId();
+
+        if (candidatureRepository.existsByEmailAndProjetIdAndIdNot(normalizedEmail, projId, candidatureId)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Cet email est déjà utilisé par une autre candidature sur ce même projet."
+            );
+        }
+        if (candidatureRepository.existsByTelephoneAndProjetIdAndIdNot(cleanTel, projId, candidatureId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Ce numéro de téléphone est déjà utilisé par une autre candidature sur ce même projet."
             );
         }
 
@@ -167,8 +209,11 @@ public class CandidatureService {
         candidature.setTelephone(cleanTel);
         candidature.setAdresse(cleanAdresse);
 
-        candidature = candidatureRepository.save(candidature);
-        return toResponse(candidature);
+        candidature = candidatureRepository.saveAndFlush(candidature);
+        if (candidature.getProjet().isCloture()) {
+            selectionAutomatiqueService.executerSelectionGlobale();
+        }
+        return toResponse(candidatureRepository.findById(candidatureId).orElse(candidature));
     }
 
     @Transactional
@@ -183,7 +228,15 @@ public class CandidatureService {
             );
         }
 
+        boolean wasClosed = candidature.getProjet().isCloture();
         candidatureRepository.delete(candidature);
+        candidatureRepository.flush();
+
+        if (wasClosed) {
+            selectionAutomatiqueService.executerSelectionGlobale();
+        } else {
+            selectionAutomatiqueService.updateProvisionalRanksOnOpenProjects();
+        }
     }
 
     private int calculateWeightedScore(ProjetStage projet, Set<Competence> candidateCompetences) {
@@ -221,7 +274,7 @@ public class CandidatureService {
         Mentor m = p.getMentor();
         int totalTaches = p.getTaches() != null ? p.getTaches().size() : 0;
         int tachesTerminees = p.getTaches() != null
-                ? (int) p.getTaches().stream().filter(t -> t.getStatut() == StatutTache.TERMINE).count()
+                ? (int) p.getTaches().stream().filter(t -> t.getStatut() == StatutTache.TERMINEE).count()
                 : 0;
 
         return new CandidatureResponse(
@@ -234,8 +287,13 @@ public class CandidatureService {
                 c.getDateCandidature(),
                 c.getStatut(),
                 c.getScore(),
-                p.getId(),
+                c.getRangClassement(),
+                c.getMotifDecision(),
+                p.getId(), 
                 p.getTitre(),
+                p.isCloture(),
+                p.getNbStagiairesMax(),
+                p.getScoreMinimal(),
                 m != null ? (m.getPrenom() + " " + m.getNom()) : "—",
                 p.getDateDebut(),
                 p.getDateFin(),

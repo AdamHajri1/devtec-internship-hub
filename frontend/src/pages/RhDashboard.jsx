@@ -10,9 +10,9 @@ const STATUT_BADGE = {
 };
 
 const STATUT_LABEL = {
-  EN_ATTENTE: "En attente",
-  ACCEPTEE: "Stagiaire accepté",
-  REFUSEE: "Refusé",
+  EN_ATTENTE: "En attente (clôture)",
+  ACCEPTEE: "Retenu (Auto)",
+  REFUSEE: "Refusé (Auto)",
 };
 
 const DEFAULT_SPECIALITES = [
@@ -57,7 +57,13 @@ export default function RhDashboard() {
   const navigate = useNavigate();
 
   // 3 tabs matching exact RH UML Use Cases: stagiaires, conventions, mentors
-  const [activeTab, setActiveTab] = useState("stagiaires");
+  const [activeTab, setActiveTab] = useState("selection");
+
+  // Projets & Sélection (per-project ranking + RH closure)
+  const [projetToClose, setProjetToClose] = useState(null);
+  const [closing, setClosing] = useState(false);
+  const [projetStatusFilter, setProjetStatusFilter] = useState("ALL");
+  const [expandedProjets, setExpandedProjets] = useState({});
   const [stats, setStats] = useState(INITIAL_STATS);
   const [projets, setProjets] = useState([]);
   const [candidatures, setCandidatures] = useState([]);
@@ -177,6 +183,46 @@ export default function RhDashboard() {
     }
   };
 
+  const fetchProjets = async () => {
+    try {
+      const { data } = await api.get("/rh/projets");
+      setProjets(data);
+    } catch {
+      setError("Impossible de charger les projets.");
+    }
+  };
+
+  const confirmCloturerProjet = async () => {
+    if (!projetToClose) return;
+    setError("");
+    setMessage("");
+    setClosing(true);
+    try {
+      const { data } = await api.patch(`/rh/projets/${projetToClose.id}/cloturer`);
+      const nbRetenus = (data.candidatures || []).filter(
+        (c) => c.statut === "ACCEPTEE"
+      ).length;
+      setMessage(
+        `Projet "${data.titre}" clôturé : ${nbRetenus}/${data.nbStagiairesMax} stagiaire(s) retenu(s) automatiquement.`
+      );
+      setProjetToClose(null);
+      setExpandedProjets((prev) => ({ ...prev, [data.id]: true }));
+      await Promise.all([
+        fetchProjets(),
+        fetchCandidatures(),
+        fetchStats(),
+        fetchMentors(),
+      ]);
+    } catch (err) {
+      setError(
+        err.response?.data?.message || "Impossible de clôturer ce projet."
+      );
+      setProjetToClose(null);
+    } finally {
+      setClosing(false);
+    }
+  };
+
   const fetchMentors = async () => {
     try {
       const { data } = await api.get("/rh/mentors");
@@ -226,6 +272,19 @@ export default function RhDashboard() {
     () =>
       Object.fromEntries(conventions.map((conv) => [conv.candidatureId, conv])),
     [conventions]
+  );
+
+  const todayIso = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(now.getDate()).padStart(2, "0")}`;
+  }, []);
+
+  const projetById = useMemo(
+    () => Object.fromEntries(projets.map((p) => [p.id, p])),
+    [projets]
   );
 
   // Filtered Stagiaires & Candidatures
@@ -301,31 +360,7 @@ export default function RhDashboard() {
     });
   }, [mentors, mentorSearch, mentorSpecFilter]);
 
-  // --- Stagiaire / Candidature Actions ---
-  const handleCandidatureStatut = async (id, statut) => {
-    setError("");
-    setMessage("");
-    try {
-      const { data } = await api.patch(`/rh/candidatures/${id}/statut`, {
-        statut,
-      });
-      setMessage(
-        `Candidature de ${data.prenom} ${data.nomCandidate} marquée : ${
-          STATUT_LABEL[data.statut] || data.statut
-        }.`
-      );
-      await Promise.all([
-        fetchCandidatures(),
-        fetchStats(),
-        fetchMentors(),
-      ]);
-    } catch (err) {
-      setError(
-        err.response?.data?.message || "Impossible de mettre à jour le statut."
-      );
-    }
-  };
-
+  // --- Stagiaire / Candidature Actions (Selection is 100% automatic upon Mentor closure) ---
   const openEditStagiaire = (cand) => {
     setError("");
     setMessage("");
@@ -449,6 +484,7 @@ export default function RhDashboard() {
         fetchCandidatures(),
         fetchStats(),
         fetchMentors(),
+        fetchProjets(),
       ]);
     } catch (err) {
       setError(
@@ -493,7 +529,12 @@ export default function RhDashboard() {
         `Convention ${conventionToDelete.numero} annulée et supprimée.`
       );
       setConventionToDelete(null);
-      await Promise.all([fetchConventions(), fetchStats()]);
+      await Promise.all([
+        fetchConventions(),
+        fetchStats(),
+        fetchCandidatures(),
+        fetchProjets(),
+      ]);
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -697,8 +738,15 @@ export default function RhDashboard() {
             </button>
           </section>
 
-          {/* 3 UML Tabs */}
+          {/* RH Tabs */}
           <div className="tabs">
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === "selection" ? "active" : ""}`}
+              onClick={() => setActiveTab("selection")}
+            >
+              Projets &amp; Sélection ({projets.length})
+            </button>
             <button
               type="button"
               className={`tab-btn ${
@@ -841,6 +889,202 @@ export default function RhDashboard() {
         )}
 
         <div className="no-print">
+          {/* TAB 0: Projets & Sélection automatique (classement + clôture par projet) */}
+          {activeTab === "selection" && (
+            <>
+              <div className="section-header">
+                <div>
+                  <h2 className="section-title">
+                    Classement par projet
+                  </h2>
+                  <p className="muted" style={{ margin: "2px 0 0", fontSize: "0.83rem" }}>
+                    Consultez le tri individuel de chaque projet. La clôture
+                    s&apos;effectue dans l&apos;onglet Stagiaires &amp; Candidatures.
+                  </p>
+                </div>
+                <select
+                  className="select"
+                  value={projetStatusFilter}
+                  onChange={(e) => setProjetStatusFilter(e.target.value)}
+                  style={{ maxWidth: 240 }}
+                >
+                  <option value="ALL">Tous les projets</option>
+                  <option value="READY">Prêts à clôturer</option>
+                  <option value="OPEN">Ouverts (avant date limite)</option>
+                  <option value="CLOSED">Clôturés</option>
+                </select>
+              </div>
+
+              {(() => {
+                const now = new Date();
+                const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+                const list = projets
+                  .map((p) => ({
+                    ...p,
+                    ready:
+                      !p.cloture &&
+                      (!p.dateLimiteCandidature || todayIso >= p.dateLimiteCandidature),
+                  }))
+                  .filter((p) => {
+                    if (projetStatusFilter === "READY") return p.ready;
+                    if (projetStatusFilter === "OPEN") return !p.cloture && !p.ready;
+                    if (projetStatusFilter === "CLOSED") return p.cloture;
+                    return true;
+                  })
+                  .sort((a, b) => {
+                    const order = (p) => (p.ready ? 0 : !p.cloture ? 1 : 2);
+                    if (order(a) !== order(b)) return order(a) - order(b);
+                    return String(a.dateLimiteCandidature || "").localeCompare(
+                      String(b.dateLimiteCandidature || "")
+                    );
+                  });
+
+                if (list.length === 0) {
+                  return (
+                    <div className="empty-state">
+                      Aucun projet ne correspond à ce filtre.
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="stack">
+                    {list.map((p) => {
+                      const cands = p.candidatures || [];
+                      const retenus = cands.filter((c) => c.statut === "ACCEPTEE").length;
+                      const expanded = expandedProjets[p.id] ?? p.ready;
+
+                      return (
+                        <article key={p.id} className="card">
+                          <div className="section-header">
+                            <div>
+                              <div className="inline-row" style={{ flexWrap: "wrap" }}>
+                                <h3 className="section-title">{p.titre}</h3>
+                                {p.cloture ? (
+                                  <span className="badge badge-info">
+                                    Clôturé &bull; {retenus}/{p.nbStagiairesMax} retenu(s)
+                                  </span>
+                                ) : p.ready ? (
+                                  <span className="badge badge-warning">
+                                    Date limite atteinte &bull; prêt à clôturer
+                                  </span>
+                                ) : (
+                                  <span className="badge badge-success">
+                                    Ouvert jusqu&apos;au {p.dateLimiteCandidature}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="muted" style={{ margin: "4px 0 0", fontSize: "0.82rem" }}>
+                                Mentor : <strong>{p.mentorNom}</strong> &bull;{" "}
+                                {p.nbCandidatures} candidature(s) &bull; Places :{" "}
+                                <strong>{p.nbStagiairesMax}</strong> &bull; Score min :{" "}
+                                <strong>{p.scoreMinimal}%</strong> &bull; Stage du{" "}
+                                {p.dateDebut} au {p.dateFin}
+                              </p>
+                            </div>
+
+                            <div className="action-group">
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() =>
+                                  setExpandedProjets((prev) => ({ ...prev, [p.id]: !expanded }))
+                                }
+                              >
+                                {expanded ? "Masquer le classement" : "Voir le classement"}
+                              </button>
+                              {!p.cloture && (
+                                <button
+                                  type="button"
+                                  className="btn btn-link btn-sm"
+                                  onClick={() => {
+                                    setFilterProjetId(String(p.id));
+                                    setFilterStatut("ALL");
+                                    setActiveTab("stagiaires");
+                                  }}
+                                >
+                                  Gérer / Clôturer &rarr;
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {expanded && (
+                            cands.length === 0 ? (
+                              <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
+                                Aucune candidature reçue pour ce projet.
+                              </p>
+                            ) : (
+                              <div className="table-wrap">
+                                <table className="data-table">
+                                  <thead>
+                                    <tr>
+                                      <th>Rang</th>
+                                      <th>Candidat</th>
+                                      <th>Niveau</th>
+                                      <th>Score</th>
+                                      <th>Statut</th>
+                                      <th>Motif</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {cands.map((c) => {
+                                      const inQuota =
+                                        !p.cloture &&
+                                        (c.rang || 99) <= p.nbStagiairesMax &&
+                                        c.score >= p.scoreMinimal;
+                                      return (
+                                        <tr
+                                          key={c.id}
+                                          style={
+                                            inQuota
+                                              ? { backgroundColor: "var(--success-soft)" }
+                                              : undefined
+                                          }
+                                        >
+                                          <td><strong>#{c.rang || "—"}</strong></td>
+                                          <td>
+                                            <strong>{c.nomComplet}</strong>
+                                            <div className="muted" style={{ fontSize: "0.76rem" }}>
+                                              {c.email}
+                                            </div>
+                                          </td>
+                                          <td>{c.niveau}</td>
+                                          <td>
+                                            <span
+                                              className={`badge ${
+                                                c.score >= p.scoreMinimal ? "badge-info" : "badge-danger"
+                                              }`}
+                                            >
+                                              {c.score}%
+                                            </span>
+                                          </td>
+                                          <td>
+                                            <span className={`badge ${STATUT_BADGE[c.statut] || ""}`}>
+                                              {STATUT_LABEL[c.statut] || c.statut}
+                                            </span>
+                                          </td>
+                                          <td className="muted" style={{ fontSize: "0.8rem" }}>
+                                            {c.motifDecision || "—"}
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </>
+          )}
+
           {/* TAB 1: Gérer les Stagiaires & Candidatures */}
           {activeTab === "stagiaires" && (
             <>
@@ -899,6 +1143,123 @@ export default function RhDashboard() {
                 )}
               </div>
 
+              {/* Project Closure Bar inside Tab 2 (Stagiaires & Candidatures) */}
+              {(() => {
+                const selectedProj = filterProjetId
+                  ? projetById[Number(filterProjetId)]
+                  : null;
+
+                if (selectedProj) {
+                  const ready =
+                    !selectedProj.cloture &&
+                    (!selectedProj.dateLimiteCandidature ||
+                      todayIso >= selectedProj.dateLimiteCandidature);
+                  return (
+                    <div
+                      className="card"
+                      style={{
+                        marginBottom: 14,
+                        padding: "14px 18px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 12,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div>
+                        <strong>{selectedProj.titre}</strong>
+                        <div className="muted" style={{ fontSize: "0.82rem" }}>
+                          Mentor : {selectedProj.mentorNom} &bull; Date limite :{" "}
+                          <strong>
+                            {selectedProj.dateLimiteCandidature || "—"}
+                          </strong>{" "}
+                          &bull; Places max :{" "}
+                          <strong>{selectedProj.nbStagiairesMax}</strong> &bull;
+                          Score min :{" "}
+                          <strong>{selectedProj.scoreMinimal}%</strong>
+                        </div>
+                      </div>
+                      {selectedProj.cloture ? (
+                        <span className="badge badge-info">
+                          ✓ Projet clôturé &bull; Sélection effectuée
+                        </span>
+                      ) : (
+                        <span
+                          title={
+                            ready
+                              ? "Clôturer ce projet et lancer la sélection automatique"
+                              : `Disponible à partir du ${selectedProj.dateLimiteCandidature}`
+                          }
+                        >
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={!ready}
+                            onClick={() => setProjetToClose(selectedProj)}
+                          >
+                            {ready
+                              ? "Clôturer & lancer la sélection"
+                              : `🔒 Clôturer (le ${selectedProj.dateLimiteCandidature})`}
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  );
+                }
+
+                const openProjets = projets.filter((p) => !p.cloture);
+                if (openProjets.length === 0) return null;
+
+                return (
+                  <div
+                    className="card"
+                    style={{ marginBottom: 14, padding: "12px 16px" }}
+                  >
+                    <div
+                      className="muted"
+                      style={{
+                        fontSize: "0.8rem",
+                        fontWeight: 600,
+                        marginBottom: 8,
+                      }}
+                    >
+                      Clôture des offres ouvertes ({openProjets.length}) :
+                    </div>
+                    <div className="action-group">
+                      {openProjets.map((p) => {
+                        const ready =
+                          !p.dateLimiteCandidature ||
+                          todayIso >= p.dateLimiteCandidature;
+                        return (
+                          <span
+                            key={p.id}
+                            title={
+                              ready
+                                ? `Clôturer "${p.titre}" et lancer la sélection automatique`
+                                : `Clôture disponible à partir du ${p.dateLimiteCandidature}`
+                            }
+                          >
+                            <button
+                              type="button"
+                              disabled={!ready}
+                              onClick={() => setProjetToClose(p)}
+                              className={`btn btn-sm ${
+                                ready ? "btn-primary" : ""
+                              }`}
+                            >
+                              {ready
+                                ? `Clôturer : ${p.titre}`
+                                : `🔒 ${p.titre} (le ${p.dateLimiteCandidature})`}
+                            </button>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {filteredCandidatures.length === 0 ? (
                 <div className="empty-state">
                   Aucun stagiaire ou candidature ne correspond aux filtres.
@@ -908,11 +1269,11 @@ export default function RhDashboard() {
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th>Score</th>
+                        <th>Rang / Score</th>
                         <th>Stagiaire / Candidat</th>
                         <th>Contact</th>
                         <th>Projet &amp; Mentor</th>
-                        <th>Suivi Stage</th>
+                        <th>Décision Auto &amp; Suivi</th>
                         <th>Statut</th>
                         <th>Actions RH</th>
                       </tr>
@@ -924,13 +1285,23 @@ export default function RhDashboard() {
                         const doneT = Number(c.tachesTerminees || 0);
                         const progressPct =
                           totalT > 0 ? Math.round((doneT * 100) / totalT) : 0;
+                        const minReq = c.projetScoreMinimal ?? 50;
 
                         return (
                           <tr key={c.id}>
                             <td>
-                              <span className="badge badge-info">
-                                {c.score}%
-                              </span>
+                              <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
+                                <strong>#{c.rangClassement || "—"}</strong>
+                                <span
+                                  className={`badge ${
+                                    c.score >= minReq
+                                      ? "badge-info"
+                                      : "badge-danger"
+                                  }`}
+                                >
+                                  {c.score}% (min {minReq}%)
+                                </span>
+                              </div>
                             </td>
                             <td>
                               <strong>
@@ -948,34 +1319,59 @@ export default function RhDashboard() {
                             </td>
                             <td>
                               <strong>{c.projetTitre}</strong>
-                              {c.mentorNom && (
-                                <div className="muted" style={{ fontSize: "0.8rem" }}>
-                                  Mentor : {c.mentorNom}
-                                </div>
-                              )}
+                              <div className="muted" style={{ fontSize: "0.78rem" }}>
+                                {c.mentorNom ? `Mentor : ${c.mentorNom}` : ""}
+                                {c.projetNbMax
+                                  ? ` • Max ${c.projetNbMax} place(s)`
+                                  : ""}
+                                {c.projetCloture ? " • Clôturé" : " • Ouvert"}
+                              </div>
+                              {!c.projetCloture && projetById[c.projetId] && (() => {
+                                const proj = projetById[c.projetId];
+                                const ready =
+                                  !proj.dateLimiteCandidature ||
+                                  todayIso >= proj.dateLimiteCandidature;
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={!ready}
+                                    onClick={() => setProjetToClose(proj)}
+                                    className={`btn btn-sm ${
+                                      ready ? "btn-primary" : ""
+                                    }`}
+                                    style={{ marginTop: 5, padding: "3px 9px", fontSize: "0.75rem" }}
+                                    title={
+                                      ready
+                                        ? "Clôturer ce projet et lancer la sélection automatique"
+                                        : `Disponible à partir du ${proj.dateLimiteCandidature}`
+                                    }
+                                  >
+                                    {ready
+                                      ? "Clôturer l'offre"
+                                      : `🔒 Clôture le ${proj.dateLimiteCandidature}`}
+                                  </button>
+                                );
+                              })()}
                             </td>
-                            <td>
-                              {c.dateDebut && c.dateFin && (
-                                <div style={{ fontSize: "0.8rem" }}>
-                                  {c.dateDebut} &rarr; {c.dateFin}
-                                </div>
-                              )}
-                              {c.statut === "ACCEPTEE" ? (
+                            <td style={{ maxWidth: 270 }}>
+                              <div
+                                className="muted"
+                                style={{ fontSize: "0.8rem", marginBottom: 4 }}
+                              >
+                                {c.motifDecision ||
+                                  (c.projetCloture
+                                    ? "Sélection automatique terminée."
+                                    : "En attente de clôture par l'Agent RH.")}
+                              </div>
+                              {c.statut === "ACCEPTEE" && (
                                 <span
                                   className={`badge ${
                                     totalT > 0 && doneT === totalT
                                       ? "badge-success"
                                       : "badge-info"
                                   }`}
-                                  style={{ marginTop: 4 }}
                                 >
                                   Tâches : {doneT}/{totalT} ({progressPct}%)
-                                </span>
-                              ) : (
-                                <span className="muted" style={{ fontSize: "0.78rem" }}>
-                                  {c.competences?.length > 0
-                                    ? c.competences.join(", ")
-                                    : "Aucune compétence cochée"}
                                 </span>
                               )}
                             </td>
@@ -990,32 +1386,6 @@ export default function RhDashboard() {
                             </td>
                             <td>
                               <div className="action-group">
-                                <button
-                                  type="button"
-                                  className="btn btn-sm"
-                                  disabled={
-                                    c.statut === "ACCEPTEE" ||
-                                    Boolean(existingConv)
-                                  }
-                                  onClick={() =>
-                                    handleCandidatureStatut(c.id, "ACCEPTEE")
-                                  }
-                                >
-                                  Accepter
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-danger btn-sm"
-                                  disabled={
-                                    c.statut === "REFUSEE" ||
-                                    Boolean(existingConv)
-                                  }
-                                  onClick={() =>
-                                    handleCandidatureStatut(c.id, "REFUSEE")
-                                  }
-                                >
-                                  Refuser
-                                </button>
                                 <button
                                   type="button"
                                   className="btn btn-link btn-sm"
@@ -1745,6 +2115,45 @@ export default function RhDashboard() {
                 onClick={confirmDeleteConvention}
               >
                 {deletingConv ? "Annulation..." : "Confirmer l'annulation"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Confirm RH Project Closure */}
+      {projetToClose && (
+        <div
+          className="modal-backdrop no-print"
+          onClick={() => !closing && setProjetToClose(null)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3 className="section-title" style={{ marginBottom: 10 }}>
+              Clôturer &laquo; {projetToClose.titre} &raquo; ?
+            </h3>
+            <p className="muted" style={{ margin: "0 0 18px" }}>
+              Le projet n&apos;acceptera plus de candidatures. Le système retiendra
+              automatiquement jusqu&apos;à{" "}
+              <strong>{projetToClose.nbStagiairesMax} stagiaire(s)</strong> avec un
+              score &ge; <strong>{projetToClose.scoreMinimal}%</strong>, résoudra les
+              conflits avec les autres projets clôturés et refusera les autres.
+            </p>
+            <div className="action-group" style={{ justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                className="btn"
+                disabled={closing}
+                onClick={() => setProjetToClose(null)}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={closing}
+                onClick={confirmCloturerProjet}
+              >
+                {closing ? "Sélection en cours..." : "Confirmer la clôture"}
               </button>
             </div>
           </div>

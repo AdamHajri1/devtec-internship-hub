@@ -48,6 +48,12 @@ public class Candidature {
     @Builder.Default
     private int score = 0;
 
+    @Column(name = "rang_classement")
+    private Integer rangClassement;
+
+    @Column(name = "motif_decision", length = 300)
+    private String motifDecision;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "projet_id", nullable = false)
     private ProjetStage projet;

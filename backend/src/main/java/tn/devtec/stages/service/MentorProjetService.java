@@ -13,6 +13,7 @@ import tn.devtec.stages.entity.*;
 import tn.devtec.stages.repository.*;
 
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -27,6 +28,7 @@ public class MentorProjetService {
     private final CompetenceRepository competenceRepository;
     private final TacheRepository tacheRepository;
     private final CandidatureRepository candidatureRepository;
+    private final SelectionAutomatiqueService selectionAutomatiqueService;
 
     @Transactional(readOnly = true)
     public List<ProjetResponse> listMyProjets(String mentorLogin) {
@@ -65,8 +67,20 @@ public class MentorProjetService {
         if (req.niveauIds() != null && !req.niveauIds().isEmpty()) {
             niveaux.addAll(niveauEtudesRepository.findAllById(req.niveauIds()));
         }
+        if (niveaux.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Veuillez sélectionner au moins un niveau d'études requis."
+            );
+        }
 
-        // Direct publication upon creation by the Mentor (no RH validation needed)
+        if (req.competences() == null || req.competences().isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Veuillez ajouter au moins une compétence pondérée pour permettre le tri automatique."
+            );
+        }
+
         ProjetStage projet = ProjetStage.builder()
                 .titre(req.titre().trim())
                 .dateDebut(req.dateDebut())
@@ -75,43 +89,31 @@ public class MentorProjetService {
                 .dateLimiteCandidature(req.dateLimiteCandidature())
                 .moisRecrutement(req.moisRecrutement())
                 .anneeRecrutement(req.anneeRecrutement())
+                .nbStagiairesMax(req.nbStagiairesMax())
+                .scoreMinimal(req.scoreMinimal())
                 .publie(true)
+                .cloture(false)
                 .mentor(mentor)
                 .niveauxRequis(niveaux)
                 .build();
 
-        if (req.competences() != null) {
-            for (CompetencePoidsRequest cpReq : req.competences()) {
-                Competence comp = competenceRepository.findById(cpReq.competenceId())
-                        .orElseThrow(() -> new ResponseStatusException(
-                                HttpStatus.NOT_FOUND, "Compétence introuvable : " + cpReq.competenceId()));
-
-                CompetenceProjet cp = CompetenceProjet.builder()
-                        .projet(projet)
-                        .competence(comp)
-                        .poids(cpReq.poids())
-                        .build();
-                projet.getCompetences().add(cp);
+        Set<Long> addedCompIds = new HashSet<>();
+        for (CompetencePoidsRequest cpReq : req.competences()) {
+            if (!addedCompIds.add(cpReq.competenceId())) {
+                continue;
             }
+            Competence comp = competenceRepository.findById(cpReq.competenceId())
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND, "Compétence introuvable : " + cpReq.competenceId()));
+
+            CompetenceProjet cp = CompetenceProjet.builder()
+                    .projet(projet)
+                    .competence(comp)
+                    .poids(cpReq.poids())
+                    .build();
+            projet.getCompetences().add(cp);
         }
 
-        projet = projetStageRepository.save(projet);
-        return toResponse(projet);
-    }
-
-    @Transactional
-    public ProjetResponse togglePublie(String mentorLogin, Long projetId) {
-        ProjetStage projet = getOwnedProjetOrThrow(mentorLogin, projetId);
-        if (!projet.isPublie()) {
-            if (projet.getDateLimiteCandidature() == null
-                    || projet.getDateLimiteCandidature().isBefore(LocalDate.now())) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Impossible de réouvrir une offre dont la date limite de candidature est dépassée."
-                );
-            }
-        }
-        projet.setPublie(!projet.isPublie());
         projet = projetStageRepository.save(projet);
         return toResponse(projet);
     }
@@ -119,12 +121,18 @@ public class MentorProjetService {
     @Transactional
     public void deleteProjet(String mentorLogin, Long projetId) {
         ProjetStage projet = getOwnedProjetOrThrow(mentorLogin, projetId);
+        if (projet.isCloture()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Suppression impossible : ce projet est déjà clôturé."
+            );
+        }
         long nbCandidatures = candidatureRepository.countByProjetId(projetId);
         if (nbCandidatures > 0) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Suppression impossible : ce projet a déjà reçu " + nbCandidatures
-                            + " candidature(s). Clôturez l'offre à la place."
+                            + " candidature(s). Seul l'Agent RH peut clôturer l'offre à la date limite."
             );
         }
         projetStageRepository.delete(projet);
@@ -209,6 +217,23 @@ public class MentorProjetService {
                 .map(t -> new ProjetResponse.TacheItem(t.getId(), t.getLibelle(), t.getStatut()))
                 .toList();
 
+        List<Candidature> cands = candidatureRepository.findByProjetIdOrderByScoreDescDateCandidatureAsc(p.getId());
+        cands.sort(Comparator.comparingInt((Candidature c) -> c.getRangClassement() != null ? c.getRangClassement() : 9999)
+                .thenComparing((a, b) -> selectionAutomatiqueService.compareWithinProject(a, b, p)));
+
+        List<ProjetResponse.CandidatResumeItem> candItems = cands.stream()
+                .map(c -> new ProjetResponse.CandidatResumeItem(
+                        c.getId(),
+                        c.getPrenom() + " " + c.getNomCandidate(),
+                        c.getEmail(),
+                        String.valueOf(c.getNiveauEtudes().getNiveau()),
+                        c.getScore(),
+                        c.getRangClassement(),
+                        c.getStatut(),
+                        c.getMotifDecision()
+                ))
+                .toList();
+
         return new ProjetResponse(
                 p.getId(),
                 p.getTitre(),
@@ -219,10 +244,15 @@ public class MentorProjetService {
                 p.getMoisRecrutement(),
                 p.getAnneeRecrutement(),
                 p.isPublie(),
+                p.isCloture(),
+                p.getNbStagiairesMax(),
+                p.getScoreMinimal(),
+                cands.size(),
                 p.getMentor().getPrenom() + " " + p.getMentor().getNom(),
                 niveaux,
                 competences,
-                taches
+                taches,
+                candItems
         );
     }
 }

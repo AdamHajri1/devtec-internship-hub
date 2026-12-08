@@ -46,6 +46,18 @@ public class ProjetStage {
     @Builder.Default
     private boolean publie = false;
 
+    @Column(name = "cloture", nullable = false, columnDefinition = "BOOLEAN DEFAULT FALSE")
+    @Builder.Default
+    private boolean cloture = false;
+
+    @Column(name = "nb_stagiaires_max", nullable = false, columnDefinition = "INT DEFAULT 1")
+    @Builder.Default
+    private int nbStagiairesMax = 1;
+
+    @Column(name = "score_minimal", nullable = false, columnDefinition = "INT DEFAULT 50")
+    @Builder.Default
+    private int scoreMinimal = 50;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "mentor_id", nullable = false)
     private Mentor mentor;

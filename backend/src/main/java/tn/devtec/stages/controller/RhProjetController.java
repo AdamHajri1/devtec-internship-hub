@@ -19,4 +19,9 @@ public class RhProjetController {
     public ResponseEntity<List<ProjetResponse>> listAllProjets() {
         return ResponseEntity.ok(rhProjetService.listAllProjets());
     }
+
+    @PatchMapping("/{id}/cloturer")
+    public ResponseEntity<ProjetResponse> cloturerProjet(@PathVariable Long id) {
+        return ResponseEntity.ok(rhProjetService.cloturerProjet(id));
+    }
 }

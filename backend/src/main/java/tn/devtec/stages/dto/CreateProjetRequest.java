@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -38,6 +39,19 @@ public record CreateProjetRequest(
         @Max(value = 2035, message = "Année invalide.")
         Integer anneeRecrutement,
 
+        @NotNull(message = "Le nombre maximal de stagiaires est obligatoire.")
+        @Min(value = 1, message = "Le projet doit accepter au moins 1 stagiaire.")
+        @Max(value = 20, message = "Maximum 20 stagiaires par projet.")
+        Integer nbStagiairesMax,
+
+        @NotNull(message = "Le score minimal de compatibilité est obligatoire.")
+        @Min(value = 1, message = "Le score minimal doit être entre 1% et 100%.")
+        @Max(value = 100, message = "Le score minimal doit être entre 1% et 100%.")
+        Integer scoreMinimal,
+
+        @NotEmpty(message = "Veuillez cocher au moins un niveau d'études requis.")
         List<Long> niveauIds,
+
+        @NotEmpty(message = "Veuillez ajouter au moins une compétence pondérée pour le tri automatique.")
         List<@Valid CompetencePoidsRequest> competences
 ) {}
