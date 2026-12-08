@@ -75,6 +75,41 @@ public class RhProjetService {
         return toResponse(refreshed, true);
     }
 
+    @Transactional
+    public ProjetResponse updateDateLimite(Long projetId, LocalDate nouvelleDateLimite) {
+        ProjetStage projet = projetStageRepository.findById(projetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Projet introuvable."));
+
+        if (projet.isCloture()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Impossible de modifier la date limite d'un projet déjà clôturé."
+            );
+        }
+
+        if (nouvelleDateLimite == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La date limite est obligatoire.");
+        }
+
+        if (nouvelleDateLimite.isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La date limite de candidature ne peut pas être dans le passé."
+            );
+        }
+
+        if (projet.getDateFin() != null && nouvelleDateLimite.isAfter(projet.getDateFin())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La date limite ne doit pas dépasser la date de fin du stage (" + projet.getDateFin() + ")."
+            );
+        }
+
+        projet.setDateLimiteCandidature(nouvelleDateLimite);
+        projet = projetStageRepository.save(projet);
+        return toResponse(projet, true);
+    }
+
     private ProjetResponse toResponse(ProjetStage p, boolean includeCandidatures) {
         List<ProjetResponse.NiveauItem> niveaux = p.getNiveauxRequis().stream()
                 .map(n -> new ProjetResponse.NiveauItem(n.getId(), String.valueOf(n.getNiveau())))

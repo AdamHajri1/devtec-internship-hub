@@ -119,6 +119,40 @@ public class MentorProjetService {
     }
 
     @Transactional
+    public ProjetResponse updateDateLimite(String mentorLogin, Long projetId, LocalDate nouvelleDateLimite) {
+        ProjetStage projet = getOwnedProjetOrThrow(mentorLogin, projetId);
+
+        if (projet.isCloture()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Impossible de modifier la date limite d'un projet déjà clôturé."
+            );
+        }
+
+        if (nouvelleDateLimite == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La date limite est obligatoire.");
+        }
+
+        if (nouvelleDateLimite.isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La date limite de candidature ne peut pas être dans le passé."
+            );
+        }
+
+        if (projet.getDateFin() != null && nouvelleDateLimite.isAfter(projet.getDateFin())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La date limite ne doit pas dépasser la date de fin du stage (" + projet.getDateFin() + ")."
+            );
+        }
+
+        projet.setDateLimiteCandidature(nouvelleDateLimite);
+        projet = projetStageRepository.save(projet);
+        return toResponse(projet);
+    }
+
+    @Transactional
     public void deleteProjet(String mentorLogin, Long projetId) {
         ProjetStage projet = getOwnedProjetOrThrow(mentorLogin, projetId);
         if (projet.isCloture()) {

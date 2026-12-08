@@ -13,6 +13,7 @@ import tn.devtec.stages.dto.TacheRequest;
 import tn.devtec.stages.entity.StatutTache;
 import tn.devtec.stages.service.MentorProjetService;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -23,6 +24,7 @@ public class MentorProjetController {
     private final MentorProjetService mentorProjetService;
 
     public record UpdateStatutRequest(@NotNull StatutTache statut) {}
+    public record UpdateDateLimiteRequest(@NotNull LocalDate dateLimiteCandidature) {}
 
     @GetMapping("/projets")
     public ResponseEntity<List<ProjetResponse>> listMyProjets(Authentication auth) {
@@ -36,6 +38,17 @@ public class MentorProjetController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(mentorProjetService.createProjet(auth.getName(), request));
+    }
+
+    @PatchMapping("/projets/{id}/date-limite")
+    public ResponseEntity<ProjetResponse> updateDateLimite(
+            Authentication auth,
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateDateLimiteRequest request
+    ) {
+        return ResponseEntity.ok(
+                mentorProjetService.updateDateLimite(auth.getName(), id, request.dateLimiteCandidature())
+        );
     }
 
     @DeleteMapping("/projets/{id}")

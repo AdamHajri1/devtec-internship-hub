@@ -51,6 +51,9 @@ export default function MentorDashboard() {
   const [selectedCompId, setSelectedCompId] = useState("");
   const [selectedPoids, setSelectedPoids] = useState(3);
   const [newTaskLabels, setNewTaskLabels] = useState({});
+  const [editingDeadlineId, setEditingDeadlineId] = useState(null);
+  const [deadlineDraft, setDeadlineDraft] = useState("");
+  const [savingDeadline, setSavingDeadline] = useState(false);
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -232,6 +235,31 @@ export default function MentorDashboard() {
       setError(
         err.response?.data?.message || "Impossible de supprimer ce projet."
       );
+    }
+  };
+
+  const handleSaveDateLimite = async (projetId) => {
+    if (!deadlineDraft) return;
+    setError("");
+    setMessage("");
+    setSavingDeadline(true);
+    try {
+      const { data } = await api.patch(
+        `/mentor/projets/${projetId}/date-limite`,
+        { dateLimiteCandidature: deadlineDraft }
+      );
+      setMessage(
+        `Date limite de "${data.titre}" mise à jour au ${data.dateLimiteCandidature}.`
+      );
+      setEditingDeadlineId(null);
+      fetchProjets();
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          "Impossible de modifier la date limite de candidature."
+      );
+    } finally {
+      setSavingDeadline(false);
     }
   };
 
@@ -582,6 +610,49 @@ export default function MentorDashboard() {
                     </div>
 
                     <div className="action-group">
+                      {!p.cloture && (
+                        editingDeadlineId === p.id ? (
+                          <div className="inline-row" style={{ gap: 6 }}>
+                            <input
+                              className="input"
+                              type="date"
+                              min={todayStr}
+                              max={p.dateFin || undefined}
+                              value={deadlineDraft}
+                              onChange={(e) => setDeadlineDraft(e.target.value)}
+                              style={{ padding: "5px 8px", fontSize: "0.82rem", width: 148 }}
+                            />
+                            <button
+                              type="button"
+                              disabled={savingDeadline}
+                              onClick={() => handleSaveDateLimite(p.id)}
+                              className="btn btn-primary btn-sm"
+                            >
+                              {savingDeadline ? "..." : "OK"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingDeadline}
+                              onClick={() => setEditingDeadlineId(null)}
+                              className="btn btn-sm"
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingDeadlineId(p.id);
+                              setDeadlineDraft(p.dateLimiteCandidature || todayStr);
+                            }}
+                            className="btn btn-sm"
+                          >
+                            Modifier date limite
+                          </button>
+                        )
+                      )}
+
                       {canDelete && (
                         <button
                           type="button"

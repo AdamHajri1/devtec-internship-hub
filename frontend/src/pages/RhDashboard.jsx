@@ -62,6 +62,9 @@ export default function RhDashboard() {
   // Projets & Sélection (per-project ranking + RH closure)
   const [projetToClose, setProjetToClose] = useState(null);
   const [closing, setClosing] = useState(false);
+  const [editingDeadlineProjet, setEditingDeadlineProjet] = useState(null);
+  const [newDeadlineDate, setNewDeadlineDate] = useState("");
+  const [savingDeadline, setSavingDeadline] = useState(false);
   const [projetStatusFilter, setProjetStatusFilter] = useState("ALL");
   const [expandedProjets, setExpandedProjets] = useState({});
   const [stats, setStats] = useState(INITIAL_STATS);
@@ -129,6 +132,14 @@ export default function RhDashboard() {
   });
   const [addingCustomSpec, setAddingCustomSpec] = useState(false);
   const [customSpecInput, setCustomSpecInput] = useState("");
+
+  const todayIso = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(now.getDate()).padStart(2, "0")}`;
+  }, []);
 
   const allSpecialites = useMemo(() => {
     const map = new Map();
@@ -223,6 +234,39 @@ export default function RhDashboard() {
     }
   };
 
+  const openEditDeadline = (proj) => {
+    setError("");
+    setMessage("");
+    setEditingDeadlineProjet(proj);
+    setNewDeadlineDate(proj.dateLimiteCandidature || todayIso);
+  };
+
+  const handleSaveDeadline = async (e) => {
+    e.preventDefault();
+    if (!editingDeadlineProjet || !newDeadlineDate) return;
+    setError("");
+    setMessage("");
+    setSavingDeadline(true);
+    try {
+      const { data } = await api.patch(
+        `/rh/projets/${editingDeadlineProjet.id}/date-limite`,
+        { dateLimiteCandidature: newDeadlineDate }
+      );
+      setMessage(
+        `Date limite du projet "${data.titre}" mise à jour au ${data.dateLimiteCandidature}.`
+      );
+      setEditingDeadlineProjet(null);
+      await Promise.all([fetchProjets(), fetchCandidatures()]);
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          "Impossible de modifier la date limite de candidature."
+      );
+    } finally {
+      setSavingDeadline(false);
+    }
+  };
+
   const fetchMentors = async () => {
     try {
       const { data } = await api.get("/rh/mentors");
@@ -273,14 +317,6 @@ export default function RhDashboard() {
       Object.fromEntries(conventions.map((conv) => [conv.candidatureId, conv])),
     [conventions]
   );
-
-  const todayIso = useMemo(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
-      2,
-      "0"
-    )}-${String(now.getDate()).padStart(2, "0")}`;
-  }, []);
 
   const projetById = useMemo(
     () => Object.fromEntries(projets.map((p) => [p.id, p])),
@@ -661,95 +697,589 @@ export default function RhDashboard() {
     }
   };
 
+  const analytics = useMemo(() => {
+    const total = candidatures.length;
+    const accepted = candidatures.filter((c) => c.statut === "ACCEPTEE").length;
+    const pending = candidatures.filter((c) => c.statut === "EN_ATTENTE").length;
+    const refused = candidatures.filter((c) => c.statut === "REFUSEE").length;
+    const avgScore =
+      total > 0
+        ? Math.round(
+            candidatures.reduce((sum, c) => sum + Number(c.score || 0), 0) /
+              total
+          )
+        : 0;
+    const convRate =
+      accepted > 0
+        ? Math.min(100, Math.round((conventions.length * 100) / accepted))
+        : 0;
+    const closedProjetsCount = projets.filter((p) => p.cloture).length;
+    const closedRate =
+      projets.length > 0
+        ? Math.round((closedProjetsCount * 100) / projets.length)
+        : 0;
+
+    const sortedProjets = [...projets]
+      .sort(
+        (a, b) => Number(b.nbCandidatures || 0) - Number(a.nbCandidatures || 0)
+      )
+      .slice(0, 4);
+    const maxCand = Math.max(
+      1,
+      ...sortedProjets.map((p) => Number(p.nbCandidatures || 0))
+    );
+
+    const radius = 46;
+    const circ = 2 * Math.PI * radius;
+    const accLen = total > 0 ? (accepted / total) * circ : 0;
+    const pendLen = total > 0 ? (pending / total) * circ : 0;
+    const refLen = total > 0 ? (refused / total) * circ : 0;
+
+    return {
+      total,
+      accepted,
+      pending,
+      refused,
+      avgScore,
+      convRate,
+      closedProjetsCount,
+      closedRate,
+      sortedProjets,
+      maxCand,
+      circ,
+      accLen,
+      pendLen,
+      refLen,
+    };
+  }, [candidatures, conventions, projets]);
+
   const handleLogout = () => {
     logout();
     navigate("/");
   };
 
   return (
-    <div className="app-shell">
-      <header className="topbar no-print">
-        <div className="topbar-inner">
-          <div className="topbar-brand">
-            <h1 className="topbar-title">Espace Agent RH</h1>
-            <p className="topbar-subtitle">
-              Gestion des stagiaires, des conventions de stage et suivi des
-              mentors.
-            </p>
+    <div className="rh-shell">
+      {/* Ambient Drifting Dark-Mode Orbs */}
+      <div className="rh-orb rh-orb-1 no-print" aria-hidden="true" />
+      <div className="rh-orb rh-orb-2 no-print" aria-hidden="true" />
+      <div className="rh-orb rh-orb-3 no-print" aria-hidden="true" />
+
+      {/* Dark-Glass Topbar */}
+      <header className="rh-topbar no-print">
+        <div className="rh-topbar-inner">
+          <div className="rh-brand">
+            <div className="rh-logo" aria-hidden="true">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M12 2L3 7v10l9 5 9-5V7l-9-5z"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M12 22V12M3 7l9 5 9-5"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
+            <div className="adm-brand-text">
+              <div className="adm-brand-row">
+                <h1 className="adm-brand-title">DevTec</h1>
+                <span className="rh-brand-pill">Espace RH</span>
+              </div>
+              <p className="adm-brand-sub">
+                Recrutement stagiaires, sélection automatique, conventions &amp;
+                mentors
+              </p>
+            </div>
           </div>
-          <div className="topbar-actions">
-            <span className="user-pill">{user?.login}</span>
-            <button onClick={handleLogout} className="btn btn-sm">
-              Déconnexion
+
+          <div className="adm-topbar-actions">
+            <div className="adm-user-chip">
+              <span className="adm-online-dot" aria-hidden="true" />
+              <span>{user?.login || "rh"}</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="adm-top-btn adm-top-btn-logout"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span>Déconnexion</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="page-container">
-        <div className="no-print">
-          {/* KPI Cards aligned with RH UML Use Cases */}
-          <section className="kpi-grid" aria-label="Indicateurs RH">
+      {/* Animated Emerald-Teal-Indigo Hero Banner + SVG Talent Pipeline Graphic */}
+      <section className="rh-hero no-print">
+        <div className="rh-hero-aurora" aria-hidden="true" />
+        <div className="rh-hero-grid" aria-hidden="true" />
+
+        <div className="rh-hero-inner">
+          <div className="adm-fade-1">
+            <span className="rh-hero-tag">
+              <span className="rh-hero-dot" />
+              Pilotage Recrutement &amp; Conventions
+            </span>
+            <h2 className="rh-hero-title">
+              Tableau de bord{" "}
+              <span className="rh-hero-gradient">Ressources Humaines</span>
+            </h2>
+            <p className="rh-hero-desc">
+              Suivez le classement automatique par projet, clôturez les offres à
+              échéance, générez les conventions officielles et supervisez vos
+              mentors en un seul espace.
+            </p>
+          </div>
+
+          <div className="rh-hero-graphic" aria-hidden="true">
+            <svg
+              className="adm-hero-svg"
+              viewBox="0 0 320 150"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <defs>
+                <linearGradient id="rhGradTeal" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#34d399" />
+                  <stop offset="100%" stopColor="#06b6d4" />
+                </linearGradient>
+                <linearGradient id="rhGradIndigo" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#38bdf8" />
+                  <stop offset="100%" stopColor="#818cf8" />
+                </linearGradient>
+              </defs>
+
+              <ellipse
+                cx="160"
+                cy="78"
+                rx="124"
+                ry="50"
+                stroke="rgba(45, 212, 191, 0.2)"
+                strokeWidth="1.2"
+                strokeDasharray="4 6"
+              />
+              <path
+                className="adm-svg-flow"
+                d="M52 108 C98 108, 114 48, 160 56 C206 64, 224 38, 272 42"
+                stroke="url(#rhGradTeal)"
+                strokeWidth="2.4"
+                strokeDasharray="6 5"
+              />
+              <path
+                className="adm-svg-flow"
+                d="M56 44 C105 44, 120 96, 160 92 C202 88, 220 116, 268 112"
+                stroke="url(#rhGradIndigo)"
+                strokeWidth="2"
+                strokeDasharray="5 5"
+              />
+
+              {/* Central Analytics Card */}
+              <g className="adm-svg-float-main">
+                <rect
+                  x="122"
+                  y="36"
+                  width="76"
+                  height="78"
+                  rx="16"
+                  fill="rgba(15, 23, 42, 0.85)"
+                  stroke="url(#rhGradTeal)"
+                  strokeWidth="1.8"
+                />
+                <rect x="136" y="84" width="10" height="16" rx="3" fill="#34d399" />
+                <rect x="153" y="68" width="10" height="32" rx="3" fill="#38bdf8" />
+                <rect x="170" y="54" width="10" height="46" rx="3" fill="#a78bfa" />
+              </g>
+
+              {/* Floating Stagiaire Badge */}
+              <g className="adm-svg-float-1">
+                <rect
+                  x="22"
+                  y="24"
+                  width="66"
+                  height="38"
+                  rx="11"
+                  fill="rgba(15, 23, 42, 0.82)"
+                  stroke="rgba(52, 211, 153, 0.45)"
+                  strokeWidth="1.4"
+                />
+                <circle cx="40" cy="43" r="6" fill="#34d399" />
+                <rect x="52" y="39" width="26" height="8" rx="4" fill="rgba(226, 232, 240, 0.75)" />
+              </g>
+
+              {/* Floating Convention Badge */}
+              <g className="adm-svg-float-2">
+                <rect
+                  x="232"
+                  y="22"
+                  width="68"
+                  height="38"
+                  rx="11"
+                  fill="rgba(15, 23, 42, 0.82)"
+                  stroke="rgba(56, 189, 248, 0.45)"
+                  strokeWidth="1.4"
+                />
+                <path
+                  d="M248 41l4 4 8-8"
+                  stroke="#38bdf8"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <rect x="266" y="38" width="24" height="7" rx="3.5" fill="rgba(226, 232, 240, 0.75)" />
+              </g>
+
+              {/* Floating Mentor Badge */}
+              <g className="adm-svg-float-1">
+                <rect
+                  x="228"
+                  y="96"
+                  width="70"
+                  height="34"
+                  rx="11"
+                  fill="rgba(15, 23, 42, 0.82)"
+                  stroke="rgba(167, 139, 250, 0.48)"
+                  strokeWidth="1.4"
+                />
+                <circle cx="245" cy="113" r="5" fill="#a78bfa" />
+                <rect x="256" y="109" width="30" height="7" rx="3.5" fill="rgba(233, 213, 255, 0.8)" />
+              </g>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <main className="rh-main">
+        <div className="no-print stack-lg">
+          {/* Overlapping Luminous Dark-Glass KPI Cards */}
+          <section className="rh-kpi-grid adm-fade-1" aria-label="Indicateurs RH">
             <button
               type="button"
-              className="kpi-card kpi-card-warning"
+              className="rh-kpi-card rh-kpi-amber"
               onClick={() => {
                 setActiveTab("stagiaires");
                 setFilterStatut("EN_ATTENTE");
               }}
             >
-              <span className="kpi-label">Candidatures en attente</span>
-              <span className="kpi-value">{stats.candidaturesEnAttente}</span>
+              <div className="rh-kpi-icon rh-kpi-icon-amber" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg>
+              </div>
+              <div>
+                <span className="rh-kpi-label">Candidatures en attente</span>
+                <span className="rh-kpi-value">{stats.candidaturesEnAttente}</span>
+                <span className="rh-kpi-sub">Avant clôture</span>
+              </div>
             </button>
 
             <button
               type="button"
-              className="kpi-card kpi-card-success"
+              className="rh-kpi-card rh-kpi-emerald"
               onClick={() => {
                 setActiveTab("stagiaires");
                 setFilterStatut("ACCEPTEE");
               }}
             >
-              <span className="kpi-label">Stagiaires acceptés</span>
-              <span className="kpi-value">
-                {stats.stagiairesAcceptes ??
-                  candidatures.filter((c) => c.statut === "ACCEPTEE").length}
-              </span>
+              <div className="rh-kpi-icon rh-kpi-icon-emerald" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                  <polyline points="22 4 12 14.01 9 11.01" />
+                </svg>
+              </div>
+              <div>
+                <span className="rh-kpi-label">Stagiaires acceptés</span>
+                <span className="rh-kpi-value">
+                  {stats.stagiairesAcceptes ?? analytics.accepted}
+                </span>
+                <span className="rh-kpi-sub">Sélection auto</span>
+              </div>
             </button>
 
             <button
               type="button"
-              className="kpi-card"
+              className="rh-kpi-card rh-kpi-cyan"
               onClick={() => setActiveTab("conventions")}
             >
-              <span className="kpi-label">Conventions générées</span>
-              <span className="kpi-value">{stats.conventionsGenerees}</span>
+              <div className="rh-kpi-icon rh-kpi-icon-cyan" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="16" y1="13" x2="8" y2="13" />
+                  <line x1="16" y1="17" x2="8" y2="17" />
+                </svg>
+              </div>
+              <div>
+                <span className="rh-kpi-label">Conventions générées</span>
+                <span className="rh-kpi-value">{stats.conventionsGenerees}</span>
+                <span className="rh-kpi-sub">Contrats officiels</span>
+              </div>
             </button>
 
             <button
               type="button"
-              className="kpi-card"
+              className="rh-kpi-card rh-kpi-violet"
               onClick={() => setActiveTab("mentors")}
             >
-              <span className="kpi-label">Mentors suivis</span>
-              <span className="kpi-value">
-                {stats.totalMentors ?? mentors.length}
-              </span>
+              <div className="rh-kpi-icon rh-kpi-icon-violet" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                  <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                </svg>
+              </div>
+              <div>
+                <span className="rh-kpi-label">Mentors suivis</span>
+                <span className="rh-kpi-value">
+                  {stats.totalMentors ?? mentors.length}
+                </span>
+                <span className="rh-kpi-sub">Encadrants actifs</span>
+              </div>
             </button>
           </section>
 
-          {/* RH Tabs */}
-          <div className="tabs">
+          {/* Live Interactive SVG Analytics & Charts Row */}
+          <section className="rh-charts-grid adm-fade-2" aria-label="Graphiques analytiques RH">
+            {/* Chart 1: Animated SVG Donut Chart */}
+            <div className="rh-chart-card">
+              <div className="rh-chart-head">
+                <h3 className="rh-chart-title">Répartition des Candidatures</h3>
+                <span className="rh-chart-tag">Temps réel</span>
+              </div>
+
+              <div className="rh-donut-wrap">
+                <div className="rh-donut-center">
+                  <svg className="rh-donut-svg" viewBox="0 0 120 120">
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r="46"
+                      fill="none"
+                      stroke="rgba(30, 41, 59, 0.9)"
+                      strokeWidth="12"
+                    />
+                    {analytics.total > 0 && (
+                      <>
+                        <circle
+                          className="rh-donut-ring"
+                          cx="60"
+                          cy="60"
+                          r="46"
+                          fill="none"
+                          stroke="#10b981"
+                          strokeWidth="12"
+                          strokeLinecap="round"
+                          strokeDasharray={`${analytics.accLen} ${analytics.circ}`}
+                          strokeDashoffset={0}
+                        />
+                        <circle
+                          className="rh-donut-ring"
+                          cx="60"
+                          cy="60"
+                          r="46"
+                          fill="none"
+                          stroke="#f59e0b"
+                          strokeWidth="12"
+                          strokeDasharray={`${analytics.pendLen} ${analytics.circ}`}
+                          strokeDashoffset={-analytics.accLen}
+                        />
+                        <circle
+                          className="rh-donut-ring"
+                          cx="60"
+                          cy="60"
+                          r="46"
+                          fill="none"
+                          stroke="#f43f5e"
+                          strokeWidth="12"
+                          strokeDasharray={`${analytics.refLen} ${analytics.circ}`}
+                          strokeDashoffset={-(analytics.accLen + analytics.pendLen)}
+                        />
+                      </>
+                    )}
+                  </svg>
+                  <div className="rh-donut-label">
+                    <span className="rh-donut-num">{analytics.total}</span>
+                    <span className="rh-donut-txt">Total</span>
+                  </div>
+                </div>
+
+                <div className="rh-legend">
+                  <button
+                    type="button"
+                    className="rh-legend-item"
+                    onClick={() => {
+                      setActiveTab("stagiaires");
+                      setFilterStatut("ACCEPTEE");
+                    }}
+                  >
+                    <span className="rh-legend-left">
+                      <span className="rh-dot" style={{ background: "#10b981" }} />
+                      Acceptés
+                    </span>
+                    <strong>{analytics.accepted}</strong>
+                  </button>
+                  <button
+                    type="button"
+                    className="rh-legend-item"
+                    onClick={() => {
+                      setActiveTab("stagiaires");
+                      setFilterStatut("EN_ATTENTE");
+                    }}
+                  >
+                    <span className="rh-legend-left">
+                      <span className="rh-dot" style={{ background: "#f59e0b" }} />
+                      En attente
+                    </span>
+                    <strong>{analytics.pending}</strong>
+                  </button>
+                  <button
+                    type="button"
+                    className="rh-legend-item"
+                    onClick={() => {
+                      setActiveTab("stagiaires");
+                      setFilterStatut("REFUSEE");
+                    }}
+                  >
+                    <span className="rh-legend-left">
+                      <span className="rh-dot" style={{ background: "#f43f5e" }} />
+                      Refusés
+                    </span>
+                    <strong>{analytics.refused}</strong>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Chart 2: Animated Horizontal Bar Chart per Project */}
+            <div className="rh-chart-card">
+              <div className="rh-chart-head">
+                <h3 className="rh-chart-title">Candidatures par Projet</h3>
+                <span className="rh-chart-tag">Top {analytics.sortedProjets.length}</span>
+              </div>
+
+              {analytics.sortedProjets.length === 0 ? (
+                <p className="muted" style={{ margin: "auto 0", fontSize: "0.84rem" }}>
+                  Aucun projet publié pour le moment.
+                </p>
+              ) : (
+                <div className="rh-bar-list">
+                  {analytics.sortedProjets.map((p) => {
+                    const count = Number(p.nbCandidatures || 0);
+                    const pct = Math.max(6, Math.round((count * 100) / analytics.maxCand));
+                    return (
+                      <div key={p.id} className="rh-bar-row">
+                        <div className="rh-bar-meta">
+                          <span className="rh-bar-name" title={p.titre}>
+                            {p.titre}
+                          </span>
+                          <span className="rh-bar-val">
+                            {count} cand. &bull; max {p.nbStagiairesMax}
+                          </span>
+                        </div>
+                        <div className="rh-bar-track">
+                          <div
+                            className="rh-bar-fill"
+                            style={{ width: `${count === 0 ? 3 : pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Chart 3: Quality & Conversion Performance Meters */}
+            <div className="rh-chart-card">
+              <div className="rh-chart-head">
+                <h3 className="rh-chart-title">Performance Recrutement</h3>
+                <span className="rh-chart-tag">Synthèse</span>
+              </div>
+
+              <div className="rh-metric-list">
+                <div className="rh-metric-row">
+                  <div className="rh-metric-top">
+                    <span>Score moyen des profils</span>
+                    <span className="rh-metric-val">{analytics.avgScore}%</span>
+                  </div>
+                  <div className="rh-bar-track">
+                    <div
+                      className="rh-bar-fill"
+                      style={{
+                        width: `${analytics.avgScore}%`,
+                        background: "linear-gradient(90deg, #38bdf8, #818cf8)",
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rh-metric-row">
+                  <div className="rh-metric-top">
+                    <span>Conventions établies</span>
+                    <span className="rh-metric-val">{analytics.convRate}%</span>
+                  </div>
+                  <div className="rh-bar-track">
+                    <div
+                      className="rh-bar-fill"
+                      style={{
+                        width: `${analytics.convRate}%`,
+                        background: "linear-gradient(90deg, #10b981, #2dd4bf)",
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rh-metric-row">
+                  <div className="rh-metric-top">
+                    <span>Offres clôturées</span>
+                    <span className="rh-metric-val">
+                      {analytics.closedProjetsCount}/{projets.length} ({analytics.closedRate}%)
+                    </span>
+                  </div>
+                  <div className="rh-bar-track">
+                    <div
+                      className="rh-bar-fill"
+                      style={{
+                        width: `${analytics.closedRate}%`,
+                        background: "linear-gradient(90deg, #f59e0b, #ec4899)",
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Sleek Dark-Glass Pill Tabs */}
+          <div className="rh-tabs adm-fade-3">
             <button
               type="button"
-              className={`tab-btn ${activeTab === "selection" ? "active" : ""}`}
+              className={`rh-tab-btn ${activeTab === "selection" ? "active" : ""}`}
               onClick={() => setActiveTab("selection")}
             >
               Projets &amp; Sélection ({projets.length})
             </button>
             <button
               type="button"
-              className={`tab-btn ${
+              className={`rh-tab-btn ${
                 activeTab === "stagiaires" ? "active" : ""
               }`}
               onClick={() => setActiveTab("stagiaires")}
@@ -758,7 +1288,7 @@ export default function RhDashboard() {
             </button>
             <button
               type="button"
-              className={`tab-btn ${
+              className={`rh-tab-btn ${
                 activeTab === "conventions" ? "active" : ""
               }`}
               onClick={() => setActiveTab("conventions")}
@@ -767,7 +1297,7 @@ export default function RhDashboard() {
             </button>
             <button
               type="button"
-              className={`tab-btn ${activeTab === "mentors" ? "active" : ""}`}
+              className={`rh-tab-btn ${activeTab === "mentors" ? "active" : ""}`}
               onClick={() => setActiveTab("mentors")}
             >
               Mentors &amp; Encadrement ({mentors.length})
@@ -916,9 +1446,6 @@ export default function RhDashboard() {
               </div>
 
               {(() => {
-                const now = new Date();
-                const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-
                 const list = projets
                   .map((p) => ({
                     ...p,
@@ -995,17 +1522,26 @@ export default function RhDashboard() {
                                 {expanded ? "Masquer le classement" : "Voir le classement"}
                               </button>
                               {!p.cloture && (
-                                <button
-                                  type="button"
-                                  className="btn btn-link btn-sm"
-                                  onClick={() => {
-                                    setFilterProjetId(String(p.id));
-                                    setFilterStatut("ALL");
-                                    setActiveTab("stagiaires");
-                                  }}
-                                >
-                                  Gérer / Clôturer &rarr;
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    onClick={() => openEditDeadline(p)}
+                                  >
+                                    Modifier date limite
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-link btn-sm"
+                                    onClick={() => {
+                                      setFilterProjetId(String(p.id));
+                                      setFilterStatut("ALL");
+                                      setActiveTab("stagiaires");
+                                    }}
+                                  >
+                                    Gérer / Clôturer &rarr;
+                                  </button>
+                                </>
                               )}
                             </div>
                           </div>
@@ -1037,11 +1573,7 @@ export default function RhDashboard() {
                                       return (
                                         <tr
                                           key={c.id}
-                                          style={
-                                            inQuota
-                                              ? { backgroundColor: "var(--success-soft)" }
-                                              : undefined
-                                          }
+                                          className={inQuota ? "rh-row-quota" : undefined}
                                         >
                                           <td><strong>#{c.rang || "—"}</strong></td>
                                           <td>
@@ -1185,24 +1717,33 @@ export default function RhDashboard() {
                           ✓ Projet clôturé &bull; Sélection effectuée
                         </span>
                       ) : (
-                        <span
-                          title={
-                            ready
-                              ? "Clôturer ce projet et lancer la sélection automatique"
-                              : `Disponible à partir du ${selectedProj.dateLimiteCandidature}`
-                          }
-                        >
+                        <div className="action-group">
                           <button
                             type="button"
-                            className="btn btn-primary btn-sm"
-                            disabled={!ready}
-                            onClick={() => setProjetToClose(selectedProj)}
+                            className="btn btn-sm"
+                            onClick={() => openEditDeadline(selectedProj)}
                           >
-                            {ready
-                              ? "Clôturer & lancer la sélection"
-                              : `🔒 Clôturer (le ${selectedProj.dateLimiteCandidature})`}
+                            Modifier date limite
                           </button>
-                        </span>
+                          <span
+                            title={
+                              ready
+                                ? "Clôturer ce projet et lancer la sélection automatique"
+                                : `Disponible à partir du ${selectedProj.dateLimiteCandidature}`
+                            }
+                          >
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              disabled={!ready}
+                              onClick={() => setProjetToClose(selectedProj)}
+                            >
+                              {ready
+                                ? "Clôturer & lancer la sélection"
+                                : `🔒 Clôturer (le ${selectedProj.dateLimiteCandidature})`}
+                            </button>
+                          </span>
+                        </div>
                       )}
                     </div>
                   );
@@ -1232,27 +1773,40 @@ export default function RhDashboard() {
                           !p.dateLimiteCandidature ||
                           todayIso >= p.dateLimiteCandidature;
                         return (
-                          <span
+                          <div
                             key={p.id}
-                            title={
-                              ready
-                                ? `Clôturer "${p.titre}" et lancer la sélection automatique`
-                                : `Clôture disponible à partir du ${p.dateLimiteCandidature}`
-                            }
+                            className="inline-row"
+                            style={{ gap: 4 }}
                           >
+                            <span
+                              title={
+                                ready
+                                  ? `Clôturer "${p.titre}" et lancer la sélection automatique`
+                                  : `Clôture disponible à partir du ${p.dateLimiteCandidature}`
+                              }
+                            >
+                              <button
+                                type="button"
+                                disabled={!ready}
+                                onClick={() => setProjetToClose(p)}
+                                className={`btn btn-sm ${
+                                  ready ? "btn-primary" : ""
+                                }`}
+                              >
+                                {ready
+                                  ? `Clôturer : ${p.titre}`
+                                  : `🔒 ${p.titre} (le ${p.dateLimiteCandidature})`}
+                              </button>
+                            </span>
                             <button
                               type="button"
-                              disabled={!ready}
-                              onClick={() => setProjetToClose(p)}
-                              className={`btn btn-sm ${
-                                ready ? "btn-primary" : ""
-                              }`}
+                              className="btn btn-sm"
+                              onClick={() => openEditDeadline(p)}
+                              title={`Modifier la date limite de "${p.titre}"`}
                             >
-                              {ready
-                                ? `Clôturer : ${p.titre}`
-                                : `🔒 ${p.titre} (le ${p.dateLimiteCandidature})`}
+                              📅
                             </button>
-                          </span>
+                          </div>
                         );
                       })}
                     </div>
@@ -2117,6 +2671,65 @@ export default function RhDashboard() {
                 {deletingConv ? "Annulation..." : "Confirmer l'annulation"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edit Project Deadline (Date limite de clôture) */}
+      {editingDeadlineProjet && (
+        <div
+          className="modal-backdrop no-print"
+          onClick={() => !savingDeadline && setEditingDeadlineProjet(null)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3 className="section-title" style={{ marginBottom: 8 }}>
+              Modifier la date limite de clôture
+            </h3>
+            <p className="muted" style={{ margin: "0 0 14px", fontSize: "0.86rem" }}>
+              Projet : <strong>{editingDeadlineProjet.titre}</strong>
+              <br />
+              Fin du stage : <strong>{editingDeadlineProjet.dateFin}</strong>
+            </p>
+            <form onSubmit={handleSaveDeadline} className="stack">
+              <label className="field">
+                <span>
+                  Nouvelle date limite <span className="req-star">*</span>
+                </span>
+                <input
+                  className="input"
+                  type="date"
+                  min={todayIso}
+                  max={editingDeadlineProjet.dateFin || undefined}
+                  value={newDeadlineDate}
+                  onChange={(e) => setNewDeadlineDate(e.target.value)}
+                  required
+                />
+                <span className="field-hint">
+                  Choisissez la date d&apos;aujourd&apos;hui ({todayIso}) pour
+                  débloquer la clôture immédiatement.
+                </span>
+              </label>
+              <div
+                className="action-group"
+                style={{ justifyContent: "flex-end" }}
+              >
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={savingDeadline}
+                  onClick={() => setEditingDeadlineProjet(null)}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={savingDeadline}
+                >
+                  {savingDeadline ? "Enregistrement..." : "Mettre à jour"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
