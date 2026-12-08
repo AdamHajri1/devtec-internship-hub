@@ -1,6 +1,7 @@
 package tn.devtec.stages.controller;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import tn.devtec.stages.dto.CreateProjetRequest;
 import tn.devtec.stages.dto.ProjetResponse;
 import tn.devtec.stages.dto.TacheRequest;
+import tn.devtec.stages.dto.UpdateProjetRequest;
 import tn.devtec.stages.entity.StatutTache;
 import tn.devtec.stages.service.MentorProjetService;
 
@@ -25,10 +27,19 @@ public class MentorProjetController {
 
     public record UpdateStatutRequest(@NotNull StatutTache statut) {}
     public record UpdateDateLimiteRequest(@NotNull LocalDate dateLimiteCandidature) {}
+    public record CreateCompetenceRequest(@NotBlank(message = "Le nom de la compétence est obligatoire.") String libelle) {}
 
     @GetMapping("/projets")
     public ResponseEntity<List<ProjetResponse>> listMyProjets(Authentication auth) {
         return ResponseEntity.ok(mentorProjetService.listMyProjets(auth.getName()));
+    }
+
+    @PostMapping("/competences")
+    public ResponseEntity<MentorProjetService.CompetenceItem> createCompetence(
+            @Valid @RequestBody CreateCompetenceRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(mentorProjetService.createOrGetCompetence(request.libelle()));
     }
 
     @PostMapping("/projets")
@@ -38,6 +49,15 @@ public class MentorProjetController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(mentorProjetService.createProjet(auth.getName(), request));
+    }
+
+    @PutMapping("/projets/{id}")
+    public ResponseEntity<ProjetResponse> updateProjet(
+            Authentication auth,
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateProjetRequest request
+    ) {
+        return ResponseEntity.ok(mentorProjetService.updateProjet(auth.getName(), id, request));
     }
 
     @PatchMapping("/projets/{id}/date-limite")
@@ -55,6 +75,11 @@ public class MentorProjetController {
     public ResponseEntity<Void> deleteProjet(Authentication auth, @PathVariable Long id) {
         mentorProjetService.deleteProjet(auth.getName(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/taches/catalogue")
+    public ResponseEntity<List<String>> listTacheCatalogue() {
+        return ResponseEntity.ok(mentorProjetService.listTacheCatalogue());
     }
 
     @PostMapping("/projets/{projetId}/taches")

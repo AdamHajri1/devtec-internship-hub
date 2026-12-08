@@ -2688,7 +2688,7 @@ export default function RhDashboard() {
             <p className="muted" style={{ margin: "0 0 14px", fontSize: "0.86rem" }}>
               Projet : <strong>{editingDeadlineProjet.titre}</strong>
               <br />
-              Fin du stage : <strong>{editingDeadlineProjet.dateFin}</strong>
+              Début de session : <strong>{editingDeadlineProjet.dateDebut}</strong>
             </p>
             <form onSubmit={handleSaveDeadline} className="stack">
               <label className="field">
@@ -2699,7 +2699,7 @@ export default function RhDashboard() {
                   className="input"
                   type="date"
                   min={todayIso}
-                  max={editingDeadlineProjet.dateFin || undefined}
+                  max={editingDeadlineProjet.dateDebut || undefined}
                   value={newDeadlineDate}
                   onChange={(e) => setNewDeadlineDate(e.target.value)}
                   required

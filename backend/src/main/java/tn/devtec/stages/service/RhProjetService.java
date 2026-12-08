@@ -98,10 +98,10 @@ public class RhProjetService {
             );
         }
 
-        if (projet.getDateFin() != null && nouvelleDateLimite.isAfter(projet.getDateFin())) {
+        if (projet.getDateDebut() != null && nouvelleDateLimite.isAfter(projet.getDateDebut())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "La date limite ne doit pas dépasser la date de fin du stage (" + projet.getDateFin() + ")."
+                    "La date limite ne doit pas dépasser la date de début de la session (" + projet.getDateDebut() + ")."
             );
         }
 

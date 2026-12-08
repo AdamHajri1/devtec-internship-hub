@@ -239,7 +239,7 @@ public class CandidatureService {
         }
     }
 
-    private int calculateWeightedScore(ProjetStage projet, Set<Competence> candidateCompetences) {
+    int calculateWeightedScore(ProjetStage projet, Set<Competence> candidateCompetences) {
         if (projet.getCompetences().isEmpty()) {
             return 0;
         }
