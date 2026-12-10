@@ -225,13 +225,3 @@ Ou dans **STS** : clic droit sur `src/test/java/tn/devtec/stages/service` → **
 | **Espace Agent RH** (`/rh`) | ![Espace Agent RH](docs/screenshots/rh.png) |
 | **Email d'acceptation & QR Code** | ![Email QR Code](docs/screenshots/email-qrcode.png) |
 
----
-
-## Contexte & Auteur
-
-- **Projet :** Projet de Fin d'Études (PFE) — Gestion des Stages & PFE
-- **Entreprise d'accueil :** DevTec
-- **Réalisé par :** *[Votre Nom & Prénom]*
-- **Établissement :** *[Votre Université / Institut]*
-- **Encadrant :** *[Nom de l'encadrant]*
-- **Année universitaire :** *2025 / 2026*
