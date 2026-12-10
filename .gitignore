@@ -6,6 +6,7 @@ backend/.settings/
 backend/.mvn/
 **/application-local.yml
 **/application-local.properties
+devtec_backup.sql
 .env
 *.log
 
